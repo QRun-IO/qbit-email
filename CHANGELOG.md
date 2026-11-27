@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Inbound email & reply threading support: `email_inbound` table (with DDL and upgrade scripts), `EmailApi` outbound threading headers (`inReplyTo`, `references`) and inbound APIs (`registerInboundHandler`, `ingestInbound`, `reprocessInbound`, `buildReplyToAddress`, `verifyReplyToAddress`), HMAC-SHA256 signed Reply-To tokens, quote stripping and auto-responder loop detection, authenticated inbound webhook routes (`POST {webhookBasePath}/inbound/{kind}/{providerName}` for Postmark, Mailgun, SES, SendGrid and API), and `email_reprocess_inbound` process.
 - Shared-template APIs for permission- and record-lock-checked variable discovery, typed rendering, and idempotent sends with the exact stored subject and template/version provenance. Checked subject results bind replay to the same recipient, category, sender and linked record.
 - Optional host template read/write grants without granting provider, message, brand or PHI administration. Existing per-template edit permissions remain additional requirements.
 - `CRM_LEGACY` templates preserve migrated CRM token replacement, overrides and text-before-HTML behavior inside the email renderer. Native templates retain their existing category and content policies; migration and opt-in remain host responsibilities (see `UPGRADE.md`).

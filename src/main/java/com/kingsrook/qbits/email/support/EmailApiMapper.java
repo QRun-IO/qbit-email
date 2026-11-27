@@ -61,6 +61,8 @@ public final class EmailApiMapper
          .withFrom(request.getFrom())
          .withFromAddressId(request.getFromAddressId())
          .withReplyTo(request.getReplyTo())
+         .withInReplyTo(request.getInReplyTo())
+         .withReferences(request.getReferences())
          .withSubject(request.getSubject())
          .withMarkdownBody(request.getMarkdownBody())
          .withHtmlBody(request.getHtmlBody())

@@ -120,6 +120,10 @@ public final class EmailService
       {
          return (refused("A subject and message body are required; subject must be one line"));
       }
+      if(invalidHeaderValue(request.getInReplyTo(), 500) || invalidHeaderValue(request.getReferences(), 4000))
+      {
+         return (refused("Threading headers must be single-line and within length limits"));
+      }
       EmailCategory category = templateContent == null ? (request.getCategory() == null ? EmailCategory.TRANSACTIONAL : request.getCategory())
          : EmailCategory.valueOf(templateContent.getValueString("category"));
       QBackendTransaction transaction = request.getTransaction();
@@ -258,7 +262,8 @@ public final class EmailService
       QRecord row = new QRecord().withValue("providerId", provider.getValue("id"))
          .withValue("status", allSuppressed ? "SUPPRESSED" : "QUEUED").withValue("finishedDate", allSuppressed ? now : null).withValue("attemptCount", 0)
          .withValue("toAddresses", String.join(",", to)).withValue("ccAddresses", String.join(",", cc)).withValue("bccAddresses", String.join(",", bcc))
-         .withValue("fromAddress", from).withValue("fromAddressId", senderRow == null ? null : senderRow.getValue("id")).withValue("replyTo", replyTo).withValue("subject", request.getSubject())
+         .withValue("fromAddress", from).withValue("fromAddressId", senderRow == null ? null : senderRow.getValue("id")).withValue("replyTo", replyTo)
+         .withValue("inReplyTo", request.getInReplyTo()).withValue("referencesHeader", request.getReferences()).withValue("subject", request.getSubject())
          .withValue("htmlBody", rendered.html()).withValue("textBody", rendered.text()).withValue("bodySha256", digest(rendered))
          .withValue("brandId", adHocBrand == null ? null : adHocBrand.getValue("id"))
          .withValue("category", category.name()).withValue("locale", request.getLocale()).withValue("idempotencyKey", request.getIdempotencyKey())
@@ -328,6 +333,7 @@ public final class EmailService
       }
       EmailRequest request = new EmailRequest().withSubject(row.getValueString("subject")).withHtmlBody(row.getValueString("htmlBody"))
          .withTextBody(row.getValueString("textBody")).withFrom(row.getValueString("fromAddress")).withFromAddressId(row.getValueInteger("fromAddressId")).withReplyTo(row.getValueString("replyTo"))
+         .withInReplyTo(row.getValueString("inReplyTo")).withReferences(row.getValueString("referencesHeader"))
          .withProviderName(provider.getValueString("name")).withCategory(EmailCategory.valueOf(row.getValueString("category")))
          .withLinkedRecord(EmailTables.MESSAGE, id).withSender("email", "email_resend");
       if(row.getValueString("toAddresses") != null && !row.getValueString("toAddresses").isBlank())
@@ -630,6 +636,16 @@ public final class EmailService
       {
          throw (new IllegalStateException("SHA-256 unavailable"));
       }
+   }
+
+
+
+   /*******************************************************************************
+    ** Reject line breaks or oversize threading headers.
+    *******************************************************************************/
+   private static boolean invalidHeaderValue(String value, int maxLength)
+   {
+      return (value != null && (value.contains("\r") || value.contains("\n") || value.length() > maxLength));
    }
 
 

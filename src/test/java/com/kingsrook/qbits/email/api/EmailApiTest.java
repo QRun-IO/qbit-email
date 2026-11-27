@@ -98,7 +98,7 @@ class EmailApiTest
       EmailApiRequest request = new EmailApiRequest().withTo(new ArrayList<>(List.of("to@example.com"))).withTo("second@example.com")
          .withCc(new ArrayList<>(List.of("cc@example.com"))).withCc("cc2@example.com")
          .withBcc(new ArrayList<>(List.of("bcc@example.com"))).withBcc("bcc2@example.com")
-         .withReplyTo("reply@example.com").withFrom("from@example.com").withFromAddressId(8)
+         .withReplyTo("reply@example.com").withInReplyTo("<parent@example.com>").withReferences("<root@example.com> <parent@example.com>").withFrom("from@example.com").withFromAddressId(8)
          .withSubject("Subject").withMarkdownBody("Markdown").withHtmlBody("<p>HTML</p>").withTextBody("Text")
          .withTemplateName("notice").withVariables(new java.util.LinkedHashMap<>(Map.of("number", 7)))
          .withVariable("label", "value").withRecordVariables(new java.util.LinkedHashMap<>())

@@ -63,7 +63,8 @@ class EmailTablesGuardrailTest
       Map.entry("email_template_version", "created with a template, and by New Version"),
       Map.entry("email_suppression", "runtime: bounces, complaints, unsubscribes and manual blocks"),
       Map.entry("email_webhook_inbox", "runtime: verified provider callbacks"),
-      Map.entry("email_event", "runtime: delivery tracking events"));
+      Map.entry("email_event", "runtime: delivery tracking events"),
+      Map.entry("email_inbound", "runtime: received inbound email messages"));
 
 
 

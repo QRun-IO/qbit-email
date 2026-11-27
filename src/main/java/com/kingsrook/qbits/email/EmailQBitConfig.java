@@ -21,11 +21,16 @@
 package com.kingsrook.qbits.email;
 
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import com.kingsrook.qbits.email.api.EmailInboundHandler;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.producers.MetaDataCustomizerInterface;
@@ -47,6 +52,10 @@ public class EmailQBitConfig implements QBitConfig
    private String schedulerName;
    private String publicBaseUrl;
    private String webhookBasePath = "/qqq/hooks/email";
+   private String inboundDomain;
+   private String inboundSecretEnvName = "QQQ_EMAIL_INBOUND_KEY";
+   private final Map<String, List<EmailInboundHandler>> tableInboundHandlers = new ConcurrentHashMap<>();
+   private final List<EmailInboundHandler> catchAllInboundHandlers = new CopyOnWriteArrayList<>();
    private String defaultProviderName;
    private String bridgeProviderName = "qbitEmail";
    private Function<String, String> secretResolver = System::getenv;
@@ -622,6 +631,83 @@ public class EmailQBitConfig implements QBitConfig
    {
       transportRegistryFactory = java.util.Objects.requireNonNull(factory);
       return (this);
+   }
+
+   /*******************************************************************************
+    ** Domain used for signed Reply-To addresses (e.g. inbound.example.com).
+    *******************************************************************************/
+   public String getInboundDomain()
+   {
+      return (inboundDomain);
+   }
+
+   /*******************************************************************************
+    ** Configure the inbound domain for reply-to-record token generation.
+    *******************************************************************************/
+   public EmailQBitConfig withInboundDomain(String inboundDomain)
+   {
+      this.inboundDomain = inboundDomain;
+      return (this);
+   }
+
+   /*******************************************************************************
+    ** Environment variable name holding the HMAC secret for Reply-To tokens.
+    *******************************************************************************/
+   public String getInboundSecretEnvName()
+   {
+      return (inboundSecretEnvName);
+   }
+
+   /*******************************************************************************
+    ** Override the secret environment variable name used for Reply-To tokens.
+    *******************************************************************************/
+   public EmailQBitConfig withInboundSecretEnvName(String inboundSecretEnvName)
+   {
+      this.inboundSecretEnvName = inboundSecretEnvName;
+      return (this);
+   }
+
+   /*******************************************************************************
+    ** Register an inbound email handler for a specific linked table, or catch-all
+    ** when linkedTableName is null or blank.
+    *******************************************************************************/
+   public EmailQBitConfig withInboundHandler(String linkedTableName, EmailInboundHandler handler)
+   {
+      if(handler == null)
+      {
+         throw (new IllegalArgumentException("Inbound handler is required"));
+      }
+      if(linkedTableName == null || linkedTableName.isBlank())
+      {
+         catchAllInboundHandlers.add(handler);
+      }
+      else
+      {
+         tableInboundHandlers.computeIfAbsent(linkedTableName.trim(), ignored -> new CopyOnWriteArrayList<>()).add(handler);
+      }
+      return (this);
+   }
+
+   /*******************************************************************************
+    ** Handlers subscribed to replies linked to a specific table.
+    *******************************************************************************/
+   public List<EmailInboundHandler> getInboundHandlersForTable(String linkedTableName)
+   {
+      if(linkedTableName == null || linkedTableName.isBlank())
+      {
+         return (List.of());
+      }
+      List<EmailInboundHandler> handlers = tableInboundHandlers.get(linkedTableName);
+      return (handlers == null ? List.of() : new ArrayList<>(handlers));
+   }
+
+   /*******************************************************************************
+    ** Catch-all inbound handlers invoked when no table-specific handler claimed
+    ** the message.
+    *******************************************************************************/
+   public List<EmailInboundHandler> getCatchAllInboundHandlers()
+   {
+      return (new ArrayList<>(catchAllInboundHandlers));
    }
 
 }

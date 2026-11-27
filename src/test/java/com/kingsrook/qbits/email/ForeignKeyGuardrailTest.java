@@ -89,7 +89,9 @@ class ForeignKeyGuardrailTest
       Map.entry("email_suppression.source_event_id -> email_event", "n"),
       Map.entry("email_webhook_inbox.provider_id -> email_provider", "r"),
       Map.entry("email_event.message_id -> email_message", "c"),
-      Map.entry("email_event.provider_id -> email_provider", "r")));
+      Map.entry("email_event.provider_id -> email_provider", "r"),
+      Map.entry("email_inbound.provider_id -> email_provider", "n"),
+      Map.entry("email_inbound.matched_message_id -> email_message", "n")));
 
    /////////////////////////////////////////////////////////////////////////////
    // keys for relations that exist only in code (no join or PVS in metadata) //

@@ -63,9 +63,10 @@ public final class EmailTables
    public static final String SUPPRESSION = "email_suppression";
    public static final String INBOX = "email_webhook_inbox";
    public static final String EVENT = "email_event";
-   public static final List<String> ALL = List.of(PROVIDER, SENDER, MESSAGE, ATTEMPT, TEMPLATE, VERSION, BRAND, SUPPRESSION, INBOX, EVENT);
-   public static final List<String> MAIN = List.of(MESSAGE, TEMPLATE, BRAND, SUPPRESSION, PROVIDER);
-   public static final List<String> SYSTEM_WRITTEN = List.of(MESSAGE, ATTEMPT, INBOX, EVENT);
+   public static final String INBOUND = "email_inbound";
+   public static final List<String> ALL = List.of(PROVIDER, SENDER, MESSAGE, ATTEMPT, TEMPLATE, VERSION, BRAND, SUPPRESSION, INBOX, EVENT, INBOUND);
+   public static final List<String> MAIN = List.of(MESSAGE, INBOUND, TEMPLATE, BRAND, SUPPRESSION, PROVIDER);
+   public static final List<String> SYSTEM_WRITTEN = List.of(MESSAGE, ATTEMPT, INBOX, EVENT, INBOUND);
 
    /*******************************************************************************
     ** Utility class.
@@ -102,6 +103,8 @@ public final class EmailTables
       result.add(QPossibleValueSource.newForEnum("email_inbox_status", EmailEnums.InboxStatus.values()));
       result.add(QPossibleValueSource.newForEnum("email_event_type", EmailEnums.EventType.values()));
       result.add(QPossibleValueSource.newForEnum("email_bounce_type", EmailEnums.BounceType.values()));
+      result.add(QPossibleValueSource.newForEnum("email_inbound_status", EmailEnums.InboundStatus.values()));
+      result.add(QPossibleValueSource.newForEnum("email_inbound_source_kind", EmailEnums.InboundSourceKind.values()));
       ALL.forEach(name -> result.add(QPossibleValueSource.newForTable(name)));
       for(QPossibleValueSource source : result)
       {
@@ -131,6 +134,7 @@ public final class EmailTables
       tables.add(suppression(config));
       tables.add(inbox(config));
       tables.add(event(config));
+      tables.add(inbound(config));
       for(QTableMetaData table : tables)
       {
          for(QFieldMetaData field : config.getSecurityFields())
@@ -256,6 +260,8 @@ public final class EmailTables
          .withField(field("fromAddress", QFieldType.STRING).withIsSensitive(true).withMaxLength(500))
          .withField(field("fromAddressId", QFieldType.INTEGER).withPossibleValueSourceName(SENDER).withPossibleValueSourceFilter(EmailStore.equal("providerId", "${input.providerId}")))
          .withField(field("replyTo", QFieldType.STRING).withIsSensitive(true).withMaxLength(500))
+         .withField(field("inReplyTo", QFieldType.STRING).withMaxLength(500))
+         .withField(field("referencesHeader", QFieldType.TEXT))
          .withField(field("subject", QFieldType.TEXT).withIsSensitive(true))
          .withField(field("templateId", QFieldType.INTEGER).withPossibleValueSourceName(TEMPLATE))
          .withField(field("templateVersionId", QFieldType.INTEGER).withPossibleValueSourceName(VERSION).withPossibleValueSourceFilter(EmailStore.equal("templateId", "${input.templateId}")))
@@ -294,7 +300,7 @@ public final class EmailTables
       table.withUniqueKey(new UniqueKey("idempotencyKey"));
       table.withUniqueKey(new UniqueKey("rfcMessageId"));
       table.withSection(SectionFactory.defaultT1("id", "status", "toAddresses", "ccAddresses", "bccAddresses", "fromAddress"));
-      table.withSection(SectionFactory.defaultT2("fromAddressId", "replyTo", "subject", "templateId", "templateVersionId", "brandId", "category", "locale", "variablesSnapshot", "htmlBody", "textBody", "phiApproved", "unsubscribeUrl", "bodySha256", "idempotencyKey", "rfcMessageId", "providerId", "providerMessageId", "attemptCount", "nextAttemptDate", "leaseExpiresDate", "lastError", "finishedDate", "sentDate", "deliveredDate", "bouncedDate", "complainedDate", "deadLetterDate", "linkedTableName", "linkedRecordId", "senderQbit", "senderProcess", "suppressedAddresses", "sendAfter"));
+      table.withSection(SectionFactory.defaultT2("fromAddressId", "replyTo", "inReplyTo", "referencesHeader", "subject", "templateId", "templateVersionId", "brandId", "category", "locale", "variablesSnapshot", "htmlBody", "textBody", "phiApproved", "unsubscribeUrl", "bodySha256", "idempotencyKey", "rfcMessageId", "providerId", "providerMessageId", "attemptCount", "nextAttemptDate", "leaseExpiresDate", "lastError", "finishedDate", "sentDate", "deliveredDate", "bouncedDate", "complainedDate", "deadLetterDate", "linkedTableName", "linkedRecordId", "senderQbit", "senderProcess", "suppressedAddresses", "sendAfter"));
       table.withSection(SectionFactory.defaultT3("createDate", "modifyDate"));
       table.withSection(SectionFactory.customT2("children", new QIcon("list")).withLabel("Attempts").withWidgetName(MESSAGE + "_children"));
       table.withSection(SectionFactory.customT2("events", new QIcon("list")).withLabel("Events").withWidgetName(EVENT + "_children"));
@@ -484,6 +490,45 @@ public final class EmailTables
          .withField(field("eventKey", QFieldType.STRING).withMaxLength(500).withIsRequired(true).withIsHidden(true));
       table.withUniqueKey(new UniqueKey("eventKey"));
       table.withSection(SectionFactory.defaultT1("id", "messageId", "providerId", "eventType", "bounceType", "recipient", "occurredDate", "detail", "url"));
+      table.withSection(SectionFactory.defaultT3("createDate", "modifyDate"));
+      return (table);
+   }
+
+   /*******************************************************************************
+    ** System-written inbound email records.
+    *******************************************************************************/
+   private static QTableMetaData inbound(EmailQBitConfig config)
+   {
+      QTableMetaData table = base(config, INBOUND, "Inbound Email")
+         .withField(field("providerId", QFieldType.INTEGER).withPossibleValueSourceName(PROVIDER))
+         .withField(field("sourceKind", QFieldType.STRING).withPossibleValueSourceName("email_inbound_source_kind").withIsRequired(true).withMaxLength(500))
+         .withField(field("rfcMessageId", QFieldType.STRING).withIsRequired(true).withMaxLength(500))
+         .withField(field("inReplyTo", QFieldType.STRING).withMaxLength(500))
+         .withField(field("referencesHeader", QFieldType.TEXT))
+         .withField(field("fromAddress", QFieldType.STRING).withIsRequired(true).withIsSensitive(true).withMaxLength(500))
+         .withField(field("fromName", QFieldType.STRING).withIsSensitive(true).withMaxLength(500))
+         .withField(field("toAddresses", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("ccAddresses", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("subject", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("textBody", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("strippedTextBody", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("htmlBody", QFieldType.TEXT).withIsSensitive(true))
+         .withField(field("autoSubmitted", QFieldType.BOOLEAN).withDefaultValue(false))
+         .withField(field("spamVerdict", QFieldType.STRING).withMaxLength(500))
+         .withField(field("status", QFieldType.STRING).withPossibleValueSourceName("email_inbound_status").withDefaultValue("NEW").withIsRequired(true).withMaxLength(500))
+         .withField(field("routedTableName", QFieldType.STRING).withMaxLength(500))
+         .withField(field("routedRecordId", QFieldType.STRING).withMaxLength(500)
+            .withFieldAdornment(new FieldAdornment(AdornmentType.LINK).withValue(AdornmentType.LinkValues.TO_RECORD_FROM_TABLE_DYNAMIC, true)))
+         .withField(field("matchedMessageId", QFieldType.INTEGER).withPossibleValueSourceName(MESSAGE))
+         .withField(field("routeNote", QFieldType.STRING).withMaxLength(500))
+         .withField(field("payloadSha256", QFieldType.STRING).withMaxLength(500))
+         .withField(field("receivedDate", QFieldType.DATE_TIME))
+         .withField(field("processedDate", QFieldType.DATE_TIME));
+      table.withRecordLabelFormat(null).withRecordLabelFields(List.of());
+      table.getField("subject").setIsHeavy(false);
+      table.withUniqueKey(new UniqueKey("rfcMessageId"));
+      table.withSection(SectionFactory.defaultT1("id", "status", "sourceKind", "fromAddress", "toAddresses", "subject"));
+      table.withSection(SectionFactory.defaultT2("providerId", "fromName", "ccAddresses", "rfcMessageId", "inReplyTo", "referencesHeader", "strippedTextBody", "textBody", "htmlBody", "autoSubmitted", "spamVerdict", "routedTableName", "routedRecordId", "matchedMessageId", "routeNote", "payloadSha256", "receivedDate", "processedDate"));
       table.withSection(SectionFactory.defaultT3("createDate", "modifyDate"));
       return (table);
    }
