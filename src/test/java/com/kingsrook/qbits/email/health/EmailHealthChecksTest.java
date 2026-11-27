@@ -171,11 +171,32 @@ class EmailHealthChecksTest
       assertThat(run(readinessCheck()).getStatus()).isEqualTo(HealthStatus.UP);
       update("enabled", false);
       outcome = run(readinessCheck());
-      assertThat(outcome.getStatus()).isEqualTo(HealthStatus.DEGRADED);
+      assertThat(outcome.getStatus()).isEqualTo(HealthStatus.UNKNOWN);
+      assertThat(outcome.getMessage()).isEqualTo("Email is not configured");
       assertThat(outcome.getDetails().getValues()).containsEntry("failedChecks", "PROVIDER_MISSING");
       update("enabled", true);
       update("host", null);
-      assertThat(run(readinessCheck()).getDetails().getValues()).containsEntry("failedChecks", "PROVIDER_INVALID");
+      outcome = run(readinessCheck());
+      assertThat(outcome.getStatus()).isEqualTo(HealthStatus.DEGRADED);
+      assertThat(outcome.getDetails().getValues()).containsEntry("failedChecks", "PROVIDER_INVALID");
+   }
+
+
+
+   /*******************************************************************************
+    ** An unconfigured deployment with no provider reports UNKNOWN, not DEGRADED.
+    *******************************************************************************/
+   @Test
+   void readinessUnconfiguredReportsUnknown() throws Exception
+   {
+      SystemWrites.delete(EmailTables.PROVIDER, EmailStore.equal("id", provider.getValueInteger("id")));
+      var outcome = run(readinessCheck());
+      assertThat(outcome.getStatus()).isEqualTo(HealthStatus.UNKNOWN);
+      assertThat(outcome.getMessage()).isEqualTo("Email is not configured");
+      assertThat(outcome.getDetails().getValues().get("failedChecks").toString().split(","))
+         .contains("PROVIDER_MISSING");
+      assertThat(outcome.getDetails().getValues().get("howToFix").toString())
+         .contains("No enabled default email provider");
    }
 
 
