@@ -41,6 +41,8 @@ public class EmailRequest
    private String from;
    private Integer fromAddressId;
    private String replyTo;
+   private String inReplyTo;
+   private String references;
    private String subject;
    private String markdownBody;
    private String htmlBody;
@@ -612,6 +614,44 @@ public class EmailRequest
       this.securityValues = securityValues;
       return (this);
    }
+
+   /*******************************************************************************
+    ** Getter for inReplyTo.
+    *******************************************************************************/
+   public String getInReplyTo()
+   {
+      return (inReplyTo);
+   }
+
+
+   /*******************************************************************************
+    ** Fluent setter for inReplyTo.
+    *******************************************************************************/
+   public EmailRequest withInReplyTo(String inReplyTo)
+   {
+      this.inReplyTo = inReplyTo;
+      return (this);
+   }
+
+
+   /*******************************************************************************
+    ** Getter for references.
+    *******************************************************************************/
+   public String getReferences()
+   {
+      return (references);
+   }
+
+
+   /*******************************************************************************
+    ** Fluent setter for references.
+    *******************************************************************************/
+   public EmailRequest withReferences(String references)
+   {
+      this.references = references;
+      return (this);
+   }
+
 
    /*******************************************************************************
     ** A record reference is distinct from an ordinary JSON object.

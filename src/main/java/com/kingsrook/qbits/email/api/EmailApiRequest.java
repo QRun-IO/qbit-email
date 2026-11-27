@@ -43,6 +43,8 @@ public final class EmailApiRequest
    private String from;
    private Integer fromAddressId;
    private String replyTo;
+   private String inReplyTo;
+   private String references;
    private String subject;
    private String markdownBody;
    private String htmlBody;
@@ -656,6 +658,48 @@ public final class EmailApiRequest
    public EmailApiRequest withRecordVariable(String name, String table, Serializable pk)
    {
       recordVariables.put(name, new RecordVariable(table, pk));
+      return (this);
+   }
+
+
+
+   /*******************************************************************************
+    ** Getter for inReplyTo (RFC 5322 In-Reply-To header).
+    *******************************************************************************/
+   public String getInReplyTo()
+   {
+      return (inReplyTo);
+   }
+
+
+
+   /*******************************************************************************
+    ** Fluent setter for inReplyTo (RFC 5322 In-Reply-To header).
+    *******************************************************************************/
+   public EmailApiRequest withInReplyTo(String inReplyTo)
+   {
+      this.inReplyTo = inReplyTo;
+      return (this);
+   }
+
+
+
+   /*******************************************************************************
+    ** Getter for references (RFC 5322 References header).
+    *******************************************************************************/
+   public String getReferences()
+   {
+      return (references);
+   }
+
+
+
+   /*******************************************************************************
+    ** Fluent setter for references (RFC 5322 References header).
+    *******************************************************************************/
+   public EmailApiRequest withReferences(String references)
+   {
+      this.references = references;
       return (this);
    }
 

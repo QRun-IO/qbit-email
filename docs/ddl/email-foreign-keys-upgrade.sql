@@ -74,6 +74,8 @@ SELECT pg_temp.qqq_add_fk('email_event', 'provider_id', 'email_provider', 'RESTR
 SELECT pg_temp.qqq_add_fk('email_webhook_inbox', 'provider_id', 'email_provider', 'RESTRICT');
 SELECT pg_temp.qqq_add_fk('email_suppression', 'source_message_id', 'email_message', 'SET NULL');
 SELECT pg_temp.qqq_add_fk('email_suppression', 'source_event_id', 'email_event', 'SET NULL');
+SELECT pg_temp.qqq_add_fk('email_inbound', 'provider_id', 'email_provider', 'SET NULL');
+SELECT pg_temp.qqq_add_fk('email_inbound', 'matched_message_id', 'email_message', 'SET NULL');
 
 CREATE INDEX IF NOT EXISTS email_message_from_address ON email_message (from_address_id);
 CREATE INDEX IF NOT EXISTS email_message_template ON email_message (template_id);

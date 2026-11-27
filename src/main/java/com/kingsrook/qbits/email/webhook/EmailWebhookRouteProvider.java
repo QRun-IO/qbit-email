@@ -25,6 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import com.kingsrook.qbits.email.EmailRuntime;
+import com.kingsrook.qbits.email.api.EmailInboundIngestRequest;
+import com.kingsrook.qbits.email.api.EmailInboundResult;
+import com.kingsrook.qbits.email.inbound.EmailInboundParser;
+import com.kingsrook.qbits.email.inbound.EmailInboundService;
 import com.kingsrook.qbits.email.metadata.EmailTables;
 import com.kingsrook.qbits.email.support.EmailStore;
 import com.kingsrook.qbits.email.support.SystemWrites;
@@ -106,6 +110,7 @@ public class EmailWebhookRouteProvider implements QJavalinRouteProviderInterface
       String base = EmailRuntime.config(instance).getWebhookBasePath();
       config.routes.get(base + "/unsubscribe/{token}", this::unsubscribe);
       config.routes.post(base + "/unsubscribe/{token}", this::unsubscribe);
+      config.routes.post(base + "/inbound/{kind}/{providerName}", this::receiveInbound);
       config.routes.post(base + "/{kind}/{providerName}", this::receive);
    }
 
@@ -283,10 +288,132 @@ public class EmailWebhookRouteProvider implements QJavalinRouteProviderInterface
    }
 
    /*******************************************************************************
+    ** Authenticate inbound mail webhooks and route through EmailInboundService.
+    *******************************************************************************/
+   private void receiveInbound(Context context)
+   {
+      CapturedContext previous = QContext.capture();
+      try
+      {
+         QContext.init(instance, new com.kingsrook.qqq.backend.core.model.session.QSystemUserSession(instance));
+         byte[] bytes = body(context);
+         if(bytes == null)
+         {
+            return;
+         }
+         String kind = context.pathParam("kind").toUpperCase(Locale.ROOT);
+         String providerName = context.pathParam("providerName");
+         List<QRecord> providers = SystemWrites.query(EmailTables.PROVIDER, EmailStore.equal("name", providerName));
+         if(providers.size() != 1 || !Boolean.TRUE.equals(providers.getFirst().getValueBoolean("enabled"))
+            || !List.of("SES", "POSTMARK", "SENDGRID", "MAILGUN", "API").contains(kind))
+         {
+            respond(context, 404, "error", "Provider not found");
+            return;
+         }
+         QRecord provider = providers.getFirst();
+         if(!"API".equals(kind) && !kind.equals(provider.getValueString("kind")))
+         {
+            respond(context, 404, "error", "Provider not found");
+            return;
+         }
+         String secret = "SES".equals(kind) ? provider.getValueString("snsTopicArn") : WebhookVerification.secret(provider);
+         if(secret == null || secret.isBlank())
+         {
+            respond(context, 503, "error", "Webhook verification unavailable");
+            return;
+         }
+         String payload = new String(bytes, StandardCharsets.UTF_8);
+         JSONObject json = new JSONObject(payload);
+         boolean verified = switch(kind)
+         {
+            case "SES" -> sns.verify(json, secret, EmailRuntime.clock().instant());
+            case "POSTMARK" -> new PostmarkVerifier().verify(context.header("Authorization"), secret);
+            case "MAILGUN" -> json.has("signature")
+               ? new MailgunVerifier().verify(json, secret, EmailRuntime.clock().instant())
+               : verifyBearerOrBasic(context.header("Authorization"), secret);
+            case "SENDGRID", "API" -> verifyBearerOrBasic(context.header("Authorization"), secret);
+            default -> false;
+         };
+         if(!verified)
+         {
+            respond(context, 401, "error", "Webhook verification failed");
+            return;
+         }
+         if("SES".equals(kind) && !"Notification".equals(json.optString("Type")))
+         {
+            if(!SnsVerifier.allowedUrl(json.optString("SubscribeURL"), false))
+            {
+               respond(context, 401, "error", "Webhook verification failed");
+               return;
+            }
+            if("SubscriptionConfirmation".equals(json.optString("Type")))
+            {
+               sns.confirm(json);
+            }
+            respond(context, 200, "confirmed", true);
+            return;
+         }
+         JSONObject messageJson = "SES".equals(kind) ? new JSONObject(json.getString("Message")) : json;
+         EmailInboundIngestRequest ingestRequest = switch(kind)
+         {
+            case "POSTMARK" -> EmailInboundParser.parsePostmark(providerName, messageJson);
+            case "MAILGUN" -> EmailInboundParser.parseMailgun(providerName, messageJson);
+            case "SES" -> EmailInboundParser.parseSes(providerName, messageJson);
+            default -> EmailInboundParser.parseGenericJson(kind, providerName, messageJson);
+         };
+         EmailInboundResult result = EmailInboundService.ingest(ingestRequest);
+         context.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff")
+            .status(200).contentType("application/json").result(new JSONObject()
+               .put("inboundId", result.inboundId())
+               .put("outcome", result.outcome().name()).toString());
+      }
+      catch(org.json.JSONException | IllegalArgumentException e)
+      {
+         respond(context, 400, "error", "Invalid inbound email payload");
+      }
+      catch(Exception e)
+      {
+         if(e instanceof InterruptedException)
+         {
+            Thread.currentThread().interrupt();
+         }
+         respond(context, 503, "error", "Inbound email unavailable");
+      }
+      finally
+      {
+         QContext.init(previous);
+      }
+   }
+
+   /*******************************************************************************
+    ** Verify a Bearer token or Postmark-style Basic password in constant time.
+    *******************************************************************************/
+   private static boolean verifyBearerOrBasic(String header, String secret)
+   {
+      if(header == null || secret == null || secret.isBlank())
+      {
+         return (false);
+      }
+      if(header.regionMatches(true, 0, "Bearer ", 0, 7))
+      {
+         String token = header.substring(7).trim();
+         if(token.isEmpty())
+         {
+            return (false);
+         }
+         byte[] supplied = token.getBytes(StandardCharsets.UTF_8);
+         byte[] expected = secret.getBytes(StandardCharsets.UTF_8);
+         return (java.security.MessageDigest.isEqual(supplied, expected));
+      }
+      return (new PostmarkVerifier().verify(header, secret));
+   }
+
+   /*******************************************************************************
     ** Fixed JSON responses contain no request or credential data.
     *******************************************************************************/
    private static void respond(Context context, int status, String key, Object value)
    {
-      context.status(status).contentType("application/json").result(new JSONObject().put(key, value).toString());
+      context.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff")
+         .status(status).contentType("application/json").result(new JSONObject().put(key, value).toString());
    }
 }

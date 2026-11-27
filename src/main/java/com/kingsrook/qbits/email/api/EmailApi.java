@@ -28,6 +28,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import com.kingsrook.qbits.email.EmailRuntime;
+import com.kingsrook.qbits.email.inbound.EmailInboundService;
+import com.kingsrook.qbits.email.inbound.EmailReplyToTokens;
 import com.kingsrook.qbits.email.metadata.EmailTableCustomizers;
 import com.kingsrook.qbits.email.metadata.EmailTables;
 import com.kingsrook.qbits.email.outbox.EmailEffects;
@@ -566,6 +568,64 @@ public final class EmailApi
    {
       return (SystemWrites.call(() -> new QueryAction().execute(new QueryInput(table).withFilter(filter)
          .withFieldNamesToInclude(fields).withShouldFetchHeavyFields(false).withShouldOmitHiddenFields(false)).getRecords()));
+   }
+
+
+
+   /*******************************************************************************
+    ** Register an inbound email handler on the supplied instance. Pass a table
+    ** name to receive replies threaded to records in that table, or null for a
+    ** catch-all handler (e.g. creating new tickets from unthreaded emails).
+    *******************************************************************************/
+   public static void registerInboundHandler(QInstance instance, String linkedTableName, EmailInboundHandler handler)
+   {
+      var config = EmailRuntime.config(instance);
+      if(config == null)
+      {
+         throw (new IllegalStateException("Email qbit is not installed on the supplied instance"));
+      }
+      config.withInboundHandler(linkedTableName, handler);
+   }
+
+
+
+   /*******************************************************************************
+    ** Persist and route an inbound email message through registered handlers.
+    *******************************************************************************/
+   public static EmailInboundResult ingestInbound(EmailInboundIngestRequest request) throws QException
+   {
+      return (EmailInboundService.ingest(request));
+   }
+
+
+
+   /*******************************************************************************
+    ** Re-run routing for an existing email_inbound record.
+    *******************************************************************************/
+   public static EmailInboundResult reprocessInbound(Integer inboundId) throws QException
+   {
+      return (EmailInboundService.reprocess(inboundId));
+   }
+
+
+
+   /*******************************************************************************
+    ** Build a signed Reply-To address bound to a linked table and record id.
+    ** Returns empty when inboundDomain or the inbound signing key is unset.
+    *******************************************************************************/
+   public static Optional<String> buildReplyToAddress(String localPrefix, String linkedTableName, String linkedRecordId)
+   {
+      return (EmailReplyToTokens.buildAddress(EmailRuntime.config(), localPrefix, linkedTableName, linkedRecordId));
+   }
+
+
+
+   /*******************************************************************************
+    ** Verify a signed Reply-To address and decode its linked record target.
+    *******************************************************************************/
+   public static Optional<EmailReplyTarget> verifyReplyToAddress(String address)
+   {
+      return (EmailReplyToTokens.verifyAddress(EmailRuntime.config(), address));
    }
 
 

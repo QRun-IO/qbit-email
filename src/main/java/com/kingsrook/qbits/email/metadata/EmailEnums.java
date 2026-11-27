@@ -397,4 +397,60 @@ public final class EmailEnums
          return (name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
       }
    }
+
+
+
+   /*******************************************************************************
+    ** InboundStatus values.
+    *******************************************************************************/
+   public enum InboundStatus implements PossibleValueEnum<String>
+   {
+      NEW, ROUTED, UNMATCHED, IGNORED, REJECTED;
+
+      /*******************************************************************************
+       ** Stable stored identifier.
+       *******************************************************************************/
+      @Override
+      public String getPossibleValueId()
+      {
+         return (name());
+      }
+
+      /*******************************************************************************
+       ** Display label.
+       *******************************************************************************/
+      @Override
+      public String getPossibleValueLabel()
+      {
+         return (name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
+      }
+   }
+
+
+
+   /*******************************************************************************
+    ** InboundSourceKind values.
+    *******************************************************************************/
+   public enum InboundSourceKind implements PossibleValueEnum<String>
+   {
+      POSTMARK, SENDGRID, MAILGUN, SES, API;
+
+      /*******************************************************************************
+       ** Stable stored identifier.
+       *******************************************************************************/
+      @Override
+      public String getPossibleValueId()
+      {
+         return (name());
+      }
+
+      /*******************************************************************************
+       ** Display label.
+       *******************************************************************************/
+      @Override
+      public String getPossibleValueLabel()
+      {
+         return (name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
+      }
+   }
 }

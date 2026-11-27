@@ -87,6 +87,7 @@ public final class EmailProcesses
    public static final String DISPATCH = "email_dispatch";
    public static final String MAINTAIN = "email_maintain";
    public static final String REPROCESS = "email_reprocess_webhook";
+   public static final String REPROCESS_INBOUND = "email_reprocess_inbound";
    public static final String PROCESS_WEBHOOKS = "email_process_webhooks";
    public static final String RETENTION = "email_retention";
 
@@ -107,7 +108,7 @@ public final class EmailProcesses
    {
       return (switch(name)
       {
-         case REPROCESS, RESEND, CANCEL, SEND_NOW, NEW_VERSION, ACTIVATE_VERSION -> EmailPermissions.MANAGE;
+         case REPROCESS, REPROCESS_INBOUND, RESEND, CANCEL, SEND_NOW, NEW_VERSION, ACTIVATE_VERSION -> EmailPermissions.MANAGE;
          case SEND_TEMPLATED, SEND_AD_HOC -> EmailPermissions.SEND;
          default -> EmailPermissions.ADMIN;
       });
@@ -150,7 +151,8 @@ public final class EmailProcesses
          action(SEND_NOW, "Send Now", EmailTables.MESSAGE), test, send, adHoc,
          action(NEW_VERSION, "New Version", EmailTables.TEMPLATE), action(ACTIVATE_VERSION, "Activate Version", EmailTables.VERSION),
          action(APPROVE_PHI, "Approve For PHI", EmailTables.VERSION),
-         action(REPROCESS, "Reprocess", EmailTables.INBOX), scheduled(config, PROCESS_WEBHOOKS, "Process Email Webhooks", 30),
+         action(REPROCESS, "Reprocess", EmailTables.INBOX), action(REPROCESS_INBOUND, "Reprocess Inbound", EmailTables.INBOUND),
+         scheduled(config, PROCESS_WEBHOOKS, "Process Email Webhooks", 30),
          scheduled(config, DISPATCH, "Dispatch Email", config.getDispatchIntervalSeconds()),
          scheduled(config, MAINTAIN, "Maintain Email", 300), scheduled(config, RETENTION, "Email Retention", 86400)));
    }
@@ -193,6 +195,10 @@ public final class EmailProcesses
       if(REPROCESS.equals(process))
       {
          return ("FAILED".equals(row.getValueString("status")));
+      }
+      if(REPROCESS_INBOUND.equals(process))
+      {
+         return (List.of("NEW", "UNMATCHED").contains(row.getValueString("status")));
       }
       if(NEW_VERSION.equals(process))
       {
@@ -285,7 +291,8 @@ public final class EmailProcesses
          {
             Integer id = row.getValueInteger("id");
             QRecord current = EmailStore.get(NEW_VERSION.equals(process) ? EmailTables.TEMPLATE : List.of(ACTIVATE_VERSION, APPROVE_PHI).contains(process) ? EmailTables.VERSION
-               : REPROCESS.equals(process) ? EmailTables.INBOX : SEND_TEST.equals(process) ? EmailTables.PROVIDER : EmailTables.MESSAGE, id, null);
+               : REPROCESS.equals(process) ? EmailTables.INBOX : REPROCESS_INBOUND.equals(process) ? EmailTables.INBOUND
+               : SEND_TEST.equals(process) ? EmailTables.PROVIDER : EmailTables.MESSAGE, id, null);
             String result = "Skipped";
             if(current != null && eligible(process, current))
             {
@@ -303,6 +310,7 @@ public final class EmailProcesses
                      yield "Approved for PHI";
                   }
                   case REPROCESS -> com.kingsrook.qbits.email.tracking.EmailInboxProcessor.reprocess(id) ? "PENDING" : "Skipped";
+                  case REPROCESS_INBOUND -> com.kingsrook.qbits.email.inbound.EmailInboundService.reprocess(id).outcome().name();
                   case SEND_NOW -> new EmailDispatcher().sendNow(id).name();
                   case CANCEL -> cancel(id) ? "CANCELLED" : "Skipped";
                   case RESEND -> resend(current).status().name();

@@ -708,3 +708,77 @@ entries:
   summary: Select a version of an email template.
 - key: possibleValueSource:email_webhook_inbox;slot:help
   summary: Select a received provider notification.
+- key: table:email_message;field:inReplyTo
+  summary: The RFC 5322 Message-ID that this outgoing message replies to.
+- key: table:email_message;field:referencesHeader
+  summary: Space-separated RFC 5322 Message-IDs representing the conversation thread.
+- key: table:email_inbound;slot:help
+  summary: 'Inbound email messages received via provider webhooks or the inbound API and routed to handlers.'
+  content: |
+    **How rows get created:** Rows are created automatically when inbound webhooks or `EmailApi.ingestInbound` receive an email message.
+
+    Each row records the sender, recipients, threading headers, stripped reply text and routing outcome. Use **Reprocess Inbound** on `NEW` or `UNMATCHED` rows after registering or fixing an inbound handler.
+- key: table:email_inbound;field:providerId
+  summary: 'The email provider that delivered this inbound webhook, when applicable.'
+- key: table:email_inbound;field:sourceKind
+  summary: 'The inbound webhook or API source format.'
+  content: |
+    The available source kinds are {{values:email_inbound_source_kind}}.
+- key: table:email_inbound;field:rfcMessageId
+  summary: 'The unique RFC 5322 Message-ID used to deduplicate inbound emails.'
+- key: table:email_inbound;field:inReplyTo
+  summary: 'The RFC 5322 In-Reply-To header from the received message.'
+- key: table:email_inbound;field:referencesHeader
+  summary: 'The RFC 5322 References header chain from the received message.'
+- key: table:email_inbound;field:fromAddress
+  summary: 'The normalized email address of the sender.'
+- key: table:email_inbound;field:fromName
+  summary: 'The display name of the sender, when provided.'
+- key: table:email_inbound;field:toAddresses
+  summary: 'Comma-separated primary recipient addresses.'
+- key: table:email_inbound;field:ccAddresses
+  summary: 'Comma-separated carbon-copy recipient addresses.'
+- key: table:email_inbound;field:subject
+  summary: 'The subject line of the inbound message.'
+- key: table:email_inbound;field:textBody
+  summary: 'The raw plain-text body received from the sender.'
+- key: table:email_inbound;field:strippedTextBody
+  summary: 'The plain-text body with quoted reply text removed.'
+- key: table:email_inbound;field:htmlBody
+  summary: 'The raw HTML body received from the sender, when present.'
+- key: table:email_inbound;field:autoSubmitted
+  summary: 'Whether auto-responder or daemon headers were detected on this message.'
+- key: table:email_inbound;field:spamVerdict
+  summary: 'The spam classification reported by the inbound provider, when available.'
+- key: table:email_inbound;field:status
+  summary: 'The routing state of this inbound message.'
+  content: |
+    The recorded inbound statuses are {{values:email_inbound_status}}, with metadata default {{default:email_inbound.status}}.
+- key: table:email_inbound;field:routedTableName
+  summary: 'The application table that claimed this inbound message.'
+- key: table:email_inbound;field:routedRecordId
+  summary: 'The record ID within the routed table linked to this inbound message.'
+- key: table:email_inbound;field:matchedMessageId
+  summary: 'The outbound email message matched via In-Reply-To or References headers.'
+- key: table:email_inbound;field:routeNote
+  summary: 'A short diagnostic note explaining how the message was routed or skipped.'
+- key: table:email_inbound;field:payloadSha256
+  summary: 'The SHA-256 digest of the inbound sender, subject and text body.'
+- key: table:email_inbound;field:receivedDate
+  summary: 'When the inbound message was received.'
+- key: table:email_inbound;field:processedDate
+  summary: 'When inbound routing completed.'
+- key: process:email_reprocess_inbound;slot:help
+  summary: 'Re-run registered inbound email handlers for selected NEW or UNMATCHED inbound records.'
+  content: |
+    Use **{{label:email_reprocess_inbound}}** on **{{label:email_inbound}}** to re-evaluate routing for `NEW` or `UNMATCHED` rows. Review shows which rows qualify before handlers run.
+- key: possibleValueSource:email_inbound_status;slot:help
+  summary: 'Routing states for received inbound email messages.'
+  content: |
+    The available choices are {{values:email_inbound_status}}.
+- key: possibleValueSource:email_inbound_source_kind;slot:help
+  summary: 'Inbound ingestion formats supported for received email.'
+  content: |
+    The available choices are {{values:email_inbound_source_kind}}.
+- key: possibleValueSource:email_inbound;slot:help
+  summary: 'Select a received inbound email message.'

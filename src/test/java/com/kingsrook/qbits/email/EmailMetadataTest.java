@@ -87,7 +87,7 @@ class EmailMetadataTest
    void producerStandardsAndIntegrationFields() throws Exception
    {
       var instance = QContext.getQInstance();
-      assertThat(instance.getTables()).hasSize(10);
+      assertThat(instance.getTables()).hasSize(11);
       for(var table : instance.getTables().values())
       {
          assertThat(table.getName()).matches("email_[a-z_]+");

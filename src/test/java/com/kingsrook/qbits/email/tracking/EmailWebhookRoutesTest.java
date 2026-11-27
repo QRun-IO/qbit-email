@@ -487,14 +487,14 @@ class EmailWebhookRoutesTest
    }
 
    /*******************************************************************************
-    ** Both system tables are readable by viewers and reject direct user writes.
+    ** All system-written tables are readable by viewers and reject direct user writes.
     *******************************************************************************/
    @Test
    void systemTablePermissions() throws Exception
    {
       QContext.getQSession().setPermissions(java.util.Set.of("email.view"));
       var checker = new com.kingsrook.qbits.email.permissions.EmailPermissionChecker();
-      for(String table : List.of(EmailTables.EVENT, EmailTables.INBOX))
+      for(String table : List.of(EmailTables.EVENT, EmailTables.INBOX, EmailTables.INBOUND))
       {
          var metadata = instance.getTable(table);
          checker.checkPermissionsThrowing(new com.kingsrook.qqq.backend.core.model.actions.tables.query.QueryInput(table), metadata);
@@ -507,6 +507,95 @@ class EmailWebhookRoutesTest
       }
       assertThat(instance.getTable(EmailTables.PROVIDER).getSections()).anyMatch(section -> (EmailTables.INBOX + "_children").equals(section.getWidgetName()));
       assertThat(instance.getTable(EmailTables.MESSAGE).getSections()).anyMatch(section -> (EmailTables.EVENT + "_children").equals(section.getWidgetName()));
+   }
+
+   /*******************************************************************************
+    ** Inbound HTTP webhook routes enforce auth, size caps, security headers,
+    ** provider verification, dedup and handler routing across Postmark/Mailgun/SES/API.
+    *******************************************************************************/
+   @Test
+   void inboundWebhookRoutesSecurityAndRouting() throws Exception
+   {
+      QRecord postmark = provider("POSTMARK");
+      provider("MAILGUN");
+      provider("SES");
+      com.kingsrook.qbits.email.api.EmailApi.registerInboundHandler(instance, null,
+         msg -> com.kingsrook.qbits.email.api.EmailInboundResult.routed("support_ticket", "101", "Routed via HTTP"));
+
+      String pmPayload = new JSONObject()
+         .put("FromFull", new JSONObject().put("Email", "alice@example.com").put("Name", "Alice"))
+         .put("ToFull", new org.json.JSONArray().put(new JSONObject().put("Email", "support@example.com")))
+         .put("Subject", "HTTP inbound test")
+         .put("TextBody", "Hello from Postmark")
+         .put("MessageID", "<http-pm-1@example.com>")
+         .toString();
+
+      // Unauthenticated -> 401 with security headers
+      var unauth = request("/inbound/postmark/postmark", "POST", pmPayload);
+      assertThat(unauth.statusCode()).isEqualTo(401);
+      assertThat(unauth.headers().firstValue("Cache-Control")).contains("no-store");
+      assertThat(unauth.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+
+      // Valid Basic auth -> 200 ROUTED, duplicate -> 200 DUPLICATE
+      var ok = request("/inbound/postmark/postmark", "POST", pmPayload, "Authorization", auth());
+      assertThat(ok.statusCode()).isEqualTo(200);
+      assertThat(ok.body()).contains("ROUTED");
+      assertThat(ok.headers().firstValue("Cache-Control")).contains("no-store");
+      assertThat(ok.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+      assertThat(request("/inbound/postmark/postmark", "POST", pmPayload, "Authorization", auth()).body()).contains("DUPLICATE");
+      assertThat(H2Support.all(EmailTables.INBOUND)).hasSize(1);
+
+      // Malformed JSON / missing sender -> 400; unknown / wrong kind / oversized -> 404 / 413
+      assertThat(request("/inbound/postmark/postmark", "POST", "not-json", "Authorization", auth()).statusCode()).isEqualTo(400);
+      assertThat(request("/inbound/postmark/postmark", "POST", "{}", "Authorization", auth()).statusCode()).isEqualTo(400);
+      assertThat(request("/inbound/postmark/missing", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
+      assertThat(request("/inbound/mailgun/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
+      assertThat(request("/inbound/unknown/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
+      assertThat(request("/inbound/postmark/postmark", "POST", "x".repeat(1024 * 1024 + 1), "Authorization", auth()).statusCode()).isEqualTo(413);
+      var chunked = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + BASE + "/inbound/postmark/postmark"))
+         .header("Authorization", auth())
+         .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(new byte[1024 * 1024 + 1]))).build();
+      assertThat(client.send(chunked, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+
+      // Mailgun signed payload + stale timestamp rejection + Bearer fallback
+      JSONObject mgPayload = signMailgun(new JSONObject()
+         .put("from", "Bob <bob@example.com>")
+         .put("recipient", "support@example.com")
+         .put("subject", "MG HTTP")
+         .put("body-plain", "Body")
+         .put("Message-Id", "<http-mg-1@example.com>"), "mg-tok-1", NOW);
+      assertThat(request("/inbound/mailgun/mailgun", "POST", mgPayload.toString()).statusCode()).isEqualTo(200);
+      signMailgun(mgPayload, "mg-tok-stale", NOW.minusSeconds(301));
+      assertThat(request("/inbound/mailgun/mailgun", "POST", mgPayload.toString()).statusCode()).isEqualTo(401);
+
+      // API kind with case-insensitive Bearer token + wrong/blank Bearer rejection
+      String apiBody = new JSONObject().put("from", "carol@example.com").put("to", "support@example.com")
+         .put("subject", "API inbound").put("text", "Hi").put("rfcMessageId", "<http-api-1@example.com>").toString();
+      assertThat(request("/inbound/api/postmark", "POST", apiBody, "Authorization", "bearer " + SECRET).statusCode()).isEqualTo(200);
+      assertThat(request("/inbound/api/postmark", "POST", apiBody, "Authorization", "Bearer wrong").statusCode()).isEqualTo(401);
+      assertThat(request("/inbound/api/postmark", "POST", apiBody, "Authorization", "Bearer    ").statusCode()).isEqualTo(401);
+
+      // SES signed SNS Notification & SubscriptionConfirmation & evil SubscribeURL rejection
+      EmailRuntime.setClock(Clock.fixed(certificateTime(), ZoneOffset.UTC));
+      JSONObject sesInner = new JSONObject()
+         .put("mail", new JSONObject().put("source", "dave@example.com")
+            .put("destination", new org.json.JSONArray().put("support@example.com"))
+            .put("commonHeaders", new JSONObject().put("subject", "SES HTTP").put("messageId", "<http-ses-1@example.com>")))
+         .put("content", "Hello SES");
+      JSONObject snsNotif = signSns(new JSONObject(resource("/webhooks/ses-bounce.json"))
+         .put("MessageId", "ses-inbound-1").put("Message", sesInner.toString()));
+      assertThat(request("/inbound/ses/ses", "POST", snsNotif.toString()).statusCode()).isEqualTo(200);
+      JSONObject snsConfirm = signSns(new JSONObject(resource("/webhooks/ses-bounce.json"))
+         .put("MessageId", "ses-confirm-1").put("Type", "SubscriptionConfirmation").put("Token", "tok")
+         .put("SubscribeURL", "https://sns.us-east-1.amazonaws.com/?Action=ConfirmSubscription&Token=tok"));
+      assertThat(request("/inbound/ses/ses", "POST", snsConfirm.toString()).statusCode()).isEqualTo(200);
+      assertThat(request("/inbound/ses/ses", "POST", signSns(snsConfirm.put("SubscribeURL", "http://evil.example/")).toString()).statusCode()).isEqualTo(401);
+
+      // Missing secret -> 503; disabled provider -> 404
+      EmailRuntime.config().withSecretResolver(name -> null);
+      assertThat(request("/inbound/postmark/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(503);
+      SystemWrites.updateOne(EmailTables.PROVIDER, new QRecord().withValue("id", postmark.getValue("id")).withValue("enabled", false).withValue("isDefault", false));
+      assertThat(request("/inbound/postmark/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
    }
 
    /*******************************************************************************

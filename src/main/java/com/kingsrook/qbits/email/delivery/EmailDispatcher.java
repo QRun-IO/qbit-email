@@ -451,12 +451,26 @@ public class EmailDispatcher
     *******************************************************************************/
    private static EmailEnvelope envelope(QRecord message)
    {
+      java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+      if(message.getValueString("unsubscribeUrl") != null)
+      {
+         headers.put("List-Unsubscribe", "<" + message.getValueString("unsubscribeUrl") + ">");
+         headers.put("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+      }
+      if(message.getValueString("inReplyTo") != null && !message.getValueString("inReplyTo").isBlank())
+      {
+         headers.put("In-Reply-To", message.getValueString("inReplyTo"));
+      }
+      if(message.getValueString("referencesHeader") != null && !message.getValueString("referencesHeader").isBlank())
+      {
+         headers.put("References", message.getValueString("referencesHeader"));
+      }
       return (new EmailEnvelope().withMessageId(message.getValueString("id")).withRfcMessageId(message.getValueString("rfcMessageId")).withFrom(message.getValueString("fromAddress"))
          .withTo(split(message.getValueString("toAddresses"))).withCc(split(message.getValueString("ccAddresses"))).withBcc(split(message.getValueString("bccAddresses")))
          .withReplyTo(message.getValueString("replyTo")).withSubject(content(message, "subject"))
          .withHtmlBody(content(message, "htmlBody"))
          .withTextBody(content(message, "textBody"))
-         .withHeaders(message.getValueString("unsubscribeUrl") == null ? java.util.Map.of() : java.util.Map.of("List-Unsubscribe", "<" + message.getValueString("unsubscribeUrl") + ">", "List-Unsubscribe-Post", "List-Unsubscribe=One-Click")));
+         .withHeaders(headers));
    }
 
    /*******************************************************************************
