@@ -142,11 +142,17 @@ public class EmailHealthChecks implements HealthCheckSupplier
       var config = EmailRuntime.config(input.getQInstance());
       String app = config == null || config.getAppLabel() == null ? "Email" : config.getAppLabel();
       List<String> fixes = failed.stream().map(check -> fix(check, app)).toList();
-      String message = "Email configuration incomplete: " + String.join(" ", fixes);
       String details = String.join("\n", fixes);
+      HealthDetails healthDetails = new HealthDetails()
+         .withValue("failedChecks", failed.stream().map(Enum::name).collect(Collectors.joining(",")))
+         .withValue("howToFix", details.length() > 4000 ? details.substring(0, 4000) : details);
+      if(failed.contains(EmailApiReadinessCheck.PROVIDER_MISSING))
+      {
+         return (HealthCheckOutcome.unknown("Email is not configured").withDetails(healthDetails));
+      }
+      String message = "Email configuration incomplete: " + String.join(" ", fixes);
       return (HealthCheckOutcome.degraded(message.length() > 500 ? message.substring(0, 500) : message)
-         .withDetails(new HealthDetails().withValue("failedChecks", failed.stream().map(Enum::name).collect(Collectors.joining(",")))
-            .withValue("howToFix", details.length() > 4000 ? details.substring(0, 4000) : details)));
+         .withDetails(healthDetails));
    }
 
 
