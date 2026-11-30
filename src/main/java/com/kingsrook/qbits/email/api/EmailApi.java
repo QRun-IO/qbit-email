@@ -501,7 +501,7 @@ public final class EmailApi
             reasons.add("MARKETING email needs QQQ_EMAIL_UNSUBSCRIBE_KEY");
             failed.add(EmailApiReadinessCheck.UNSUBSCRIBE_KEY);
          }
-         List<QRecord> brands = read(EmailTables.BRAND, EmailStore.equal("isDefault", true).withLimit(2), Set.of("id", "postalAddress"));
+         List<QRecord> brands = SystemWrites.query(EmailTables.BRAND, EmailStore.equal("isDefault", true).withLimit(2));
          if(brands.size() != 1 || brands.getFirst().getValueString("postalAddress") == null || brands.getFirst().getValueString("postalAddress").isBlank())
          {
             reasons.add("MARKETING email needs a default brand with a postal address");
