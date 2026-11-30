@@ -539,6 +539,49 @@ class EmailApiTest
 
 
    /*******************************************************************************
+    ** Suppress and clear MARKETING opt-out suppressions without clearing complaints.
+    *******************************************************************************/
+   @Test
+   void suppressAndClearSuppressionRespectsComplaints() throws Exception
+   {
+      EmailQBitConfig config = EmailRuntime.config();
+      config.withPublicBaseUrl("https://app.example.com").withSecretResolver(name -> "synthetic-test-key");
+      QRecord brand = SystemWrites.insertOne(EmailTables.BRAND, new QRecord()
+         .withValue("name", "makers4").withValue("label", "Makers4").withValue("isDefault", true)
+         .withValue("primaryColor", "#9A4216").withValue("backgroundColor", "#FAF7F2").withValue("textColor", "#1C1917")
+         .withValue("buttonTextColor", "#FFFFFF").withValue("darkBackgroundColor", "#171412").withValue("darkTextColor", "#F6F1E9")
+         .withValue("darkPrimaryColor", "#E07A47").withValue("darkButtonTextColor", "#171412")
+         .withValue("postalAddress", "Makers4 · Kof22, LLC · 100 Workshop Way"));
+
+      assertThat(EmailApi.suppress("PAT@example.com", EmailApiCategory.MARKETING, "UNSUBSCRIBE")).isTrue();
+      assertThat(EmailApi.send(request("mkt-suppressed").withCategory(EmailApiCategory.MARKETING)).status())
+         .isEqualTo(EmailApiStatus.SUPPRESSED);
+      assertThat(EmailApi.send(request("tx-allowed").withCategory(EmailApiCategory.TRANSACTIONAL)).status())
+         .isEqualTo(EmailApiStatus.QUEUED);
+
+      assertThat(EmailApi.clearSuppression("pat@example.com", EmailApiCategory.MARKETING)).isEqualTo(1);
+      EmailApiResult queued = EmailApi.send(request("mkt-resubscribed").withCategory(EmailApiCategory.MARKETING));
+      assertThat(queued.status()).isEqualTo(EmailApiStatus.QUEUED);
+
+      QRecord msg = SystemWrites.query(EmailTables.MESSAGE,
+         com.kingsrook.qbits.email.support.EmailStore.equal("id", queued.messageId())).getFirst();
+      String unsubPage = new com.kingsrook.qbits.email.tracking.EmailUnsubscribe().page(msg, false);
+      assertThat(unsubPage).contains("Makers4", "#9A4216", "#FAF7F2", "100 Workshop Way");
+
+      // Complaint suppression is never cleared automatically on re-subscribe.
+      assertThat(EmailApi.suppress("pat@example.com", EmailApiCategory.MARKETING, "COMPLAINT")).isTrue();
+      assertThat(EmailApi.suppress("pat@example.com", EmailApiCategory.MARKETING, "UNSUBSCRIBE")).isTrue();
+      assertThat(EmailApi.clearSuppression("pat@example.com", EmailApiCategory.MARKETING)).isEqualTo(0);
+      assertThat(EmailApi.send(request("mkt-complaint-blocked").withCategory(EmailApiCategory.MARKETING)).status())
+         .isEqualTo(EmailApiStatus.SUPPRESSED);
+      assertThatThrownBy(() -> EmailApi.suppress("pat@example.com", EmailApiCategory.TRANSACTIONAL, "UNSUBSCRIBE"))
+         .isInstanceOf(IllegalArgumentException.class);
+      assertThat(brand.getValueInteger("id")).isPositive();
+   }
+
+
+
+   /*******************************************************************************
     ** Small valid ad-hoc request.
     *******************************************************************************/
    private EmailApiRequest request(String key)

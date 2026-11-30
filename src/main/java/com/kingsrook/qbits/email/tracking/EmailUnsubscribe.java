@@ -111,22 +111,39 @@ public final class EmailUnsubscribe
    }
 
    /*******************************************************************************
-    ** Self-contained accessible page; an empty form action posts to this same URL.
+    ** Self-contained accessible, brand-styled page; an empty form action posts to this same URL.
     *******************************************************************************/
    public String page(QRecord message, boolean confirmed) throws QException
    {
       QRecord brand = message.getValueInteger("brandId") == null ? null : EmailStore.get(EmailTables.BRAND, message.getValueInteger("brandId"), null);
-      String label = brand == null || brand.getValueString("label") == null ? EmailRuntime.config().getAppLabel() : brand.getValueString("label");
+      if(brand == null)
+      {
+         brand = com.kingsrook.qbits.email.render.EmailBrands.resolve(null, null);
+      }
+      String label = brand.getValueString("label") == null || brand.getValueString("label").isBlank()
+         ? EmailRuntime.config().getAppLabel() : brand.getValueString("label");
+      String bg = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "backgroundColor");
+      String fg = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "textColor");
+      String primary = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "primaryColor");
+      String btnText = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "buttonTextColor");
+      String darkBg = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "darkBackgroundColor");
+      String darkFg = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "darkTextColor");
+      String darkPrimary = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "darkPrimaryColor");
+      String darkBtnText = com.kingsrook.qbits.email.render.ContrastCheck.color(brand, "darkButtonTextColor");
+      String postal = brand.getValueString("postalAddress");
       String category = "MARKETING".equals(message.getValueString("category")) ? "Marketing" : "Notification";
       String question = confirmed ? "You are unsubscribed from " + category + " email from " + label + "."
          : "Unsubscribe from " + category + " email from " + label + "?";
+      String postalHtml = (postal == null || postal.isBlank()) ? ""
+         : "<footer style=\"margin-top:32px;padding-top:16px;border-top:1px solid currentColor;opacity:0.7;font-size:13px\">"
+            + EmailTemplateEngine.escape(postal) + "</footer>";
       return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          + "<meta name=\"color-scheme\" content=\"light dark\"><title>Email preferences</title><style>"
-         + ":root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;padding:20px;font:18px/1.5 system-ui;background:#fff;color:#172033}"
-         + "main{max-width:560px;margin:40px auto;overflow-wrap:anywhere}h1{font-size:1.5rem}button{max-width:100%;padding:12px 20px;font:inherit;background:#174ea6;color:#fff;border:0;border-radius:6px;cursor:pointer}"
-         + "@media(prefers-color-scheme:dark){body{background:#111827;color:#f9fafb}button{background:#a9c7ff;color:#111827}}</style></head><body><main><p>"
-         + EmailTemplateEngine.escape(label) + "</p><h1>" + EmailTemplateEngine.escape(question) + "</h1>"
+         + ":root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;padding:20px;font:18px/1.5 system-ui;background:" + bg + ";color:" + fg + "}"
+         + "main{max-width:560px;margin:40px auto;overflow-wrap:anywhere}h1{font-size:1.5rem}button{max-width:100%;padding:12px 20px;font:inherit;background:" + primary + ";color:" + btnText + ";border:0;border-radius:6px;cursor:pointer}"
+         + "@media(prefers-color-scheme:dark){body{background:" + darkBg + ";color:" + darkFg + "}button{background:" + darkPrimary + ";color:" + darkBtnText + "}}</style></head><body><main><p><strong>"
+         + EmailTemplateEngine.escape(label) + "</strong></p><h1>" + EmailTemplateEngine.escape(question) + "</h1>"
          + (confirmed ? "" : "<form method=\"post\"><input type=\"hidden\" name=\"confirm\" value=\"unsubscribe\"><button type=\"submit\">Unsubscribe</button></form>")
-         + "</main></body></html>");
+         + postalHtml + "</main></body></html>");
    }
 }
