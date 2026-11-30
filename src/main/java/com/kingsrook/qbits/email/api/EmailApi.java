@@ -631,6 +631,66 @@ public final class EmailApi
 
 
    /*******************************************************************************
+    ** Record or refresh an opt-out suppression for a single canonical mailbox in
+    ** MARKETING or NOTIFICATION scope. Never weakens an existing COMPLAINT.
+    *******************************************************************************/
+   public static boolean suppress(String address, EmailApiCategory category, String reason) throws QException
+   {
+      if(category != EmailApiCategory.MARKETING && category != EmailApiCategory.NOTIFICATION)
+      {
+         throw (new IllegalArgumentException("Suppression scope must be MARKETING or NOTIFICATION"));
+      }
+      String canonical = com.kingsrook.qbits.email.tracking.EmailTrackingStore.address(address);
+      String normalizedReason = (reason == null || reason.isBlank()) ? "UNSUBSCRIBE" : reason.trim().toUpperCase(java.util.Locale.ROOT);
+      String scope = category.name();
+      List<QRecord> existing = SystemWrites.query(EmailTables.SUPPRESSION, EmailStore.equal("address", canonical)
+         .withCriteria("scope", QCriteriaOperator.EQUALS, scope));
+      if(existing.isEmpty())
+      {
+         QRecord row = new QRecord()
+            .withValue("address", canonical)
+            .withValue("scope", scope)
+            .withValue("reason", normalizedReason)
+            .withValue("createdDate", EmailRuntime.clock().instant())
+            .withValue("expiresDate", null);
+         SystemWrites.insertOne(EmailTables.SUPPRESSION, row);
+         return (true);
+      }
+      QRecord old = existing.getFirst();
+      String effectiveReason = "COMPLAINT".equals(old.getValueString("reason")) ? "COMPLAINT" : normalizedReason;
+      QRecord updated = new QRecord()
+         .withValue("id", old.getValue("id"))
+         .withValue("address", canonical)
+         .withValue("scope", scope)
+         .withValue("reason", effectiveReason)
+         .withValue("expiresDate", null);
+      SystemWrites.updateOne(EmailTables.SUPPRESSION, updated);
+      return (true);
+   }
+
+
+
+   /*******************************************************************************
+    ** Remove UNSUBSCRIBE suppressions for a single canonical mailbox in MARKETING
+    ** or NOTIFICATION scope when a subscriber completes a fresh explicit opt-in.
+    ** COMPLAINT and HARD_BOUNCE suppressions are never cleared automatically.
+    *******************************************************************************/
+   public static int clearSuppression(String address, EmailApiCategory category) throws QException
+   {
+      if(category != EmailApiCategory.MARKETING && category != EmailApiCategory.NOTIFICATION)
+      {
+         throw (new IllegalArgumentException("Suppression scope must be MARKETING or NOTIFICATION"));
+      }
+      String canonical = com.kingsrook.qbits.email.tracking.EmailTrackingStore.address(address);
+      QQueryFilter filter = EmailStore.equal("address", canonical)
+         .withCriteria("scope", QCriteriaOperator.EQUALS, category.name())
+         .withCriteria("reason", QCriteriaOperator.EQUALS, "UNSUBSCRIBE");
+      return (SystemWrites.delete(EmailTables.SUPPRESSION, filter));
+   }
+
+
+
+   /*******************************************************************************
     ** Resolve the template name and copy only the approved metadata fields.
     *******************************************************************************/
    private static EmailApiMessage message(QRecord row) throws QException
