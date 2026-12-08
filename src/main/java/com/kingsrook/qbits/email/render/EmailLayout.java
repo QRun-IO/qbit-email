@@ -45,41 +45,60 @@ public final class EmailLayout
    public static String render(String body, String preheader, QRecord brand, EmailCategory category, String unsubscribe)
    {
       EmailBrands.validate(brand);
-      String dark = ".email-shell,.email-content{background-color:" + ContrastCheck.color(brand, "darkBackgroundColor")
-         + "!important;color:" + ContrastCheck.color(brand, "darkTextColor") + "!important}.email-button{background-color:"
-         + ContrastCheck.color(brand, "darkPrimaryColor") + "!important}.email-button a{color:" + ContrastCheck.color(brand, "darkButtonTextColor")
+      String bg = ContrastCheck.color(brand, "backgroundColor");
+      String text = ContrastCheck.color(brand, "textColor");
+      String darkBg = ContrastCheck.color(brand, "darkBackgroundColor");
+      String darkText = ContrastCheck.color(brand, "darkTextColor");
+      String darkPrimary = ContrastCheck.color(brand, "darkPrimaryColor");
+      String canvas = ContrastCheck.mix(bg, "#000000", 0.05);
+      String darkCanvas = ContrastCheck.mix(darkBg, "#000000", 0.4);
+      String line = ContrastCheck.mix(bg, text, 0.15);
+      String darkLine = ContrastCheck.mix(darkBg, darkText, 0.2);
+      String darkTint = ContrastCheck.mix(darkBg, darkPrimary, 0.18);
+      String darkButtonText = ContrastCheck.color(brand, "darkButtonTextColor");
+      String dark = ".email-shell{background-color:" + darkCanvas + "!important;color:" + darkText + "!important}.email-card,.email-content{background-color:" + darkBg
+         + "!important;color:" + darkText + "!important}.email-card{border-color:" + darkLine + "!important}.email-rule{border-color:" + darkLine + "!important}.email-button{background-color:"
+         + darkPrimary + "!important}.email-button a{color:" + darkButtonText + "!important}.email-callout-cell{background-color:" + darkTint
+         + "!important;border-left-color:" + darkPrimary + "!important}.email-kicker{color:" + ContrastCheck.accent(brand, true)
          + "!important}.email-logo-light{display:none!important}.email-logo-dark{display:block!important}";
-      String outlook = "[data-ogsc] .email-content,[data-ogsc] .email-shell,[data-ogsb] .email-content,[data-ogsb] .email-shell{background-color:" + ContrastCheck.color(brand, "darkBackgroundColor")
-         + "!important;color:" + ContrastCheck.color(brand, "darkTextColor") + "!important}[data-ogsc] .email-button,[data-ogsb] .email-button{background-color:"
-         + ContrastCheck.color(brand, "darkPrimaryColor") + "!important}[data-ogsc] .email-button a,[data-ogsb] .email-button a{color:" + ContrastCheck.color(brand, "darkButtonTextColor")
-         + "!important}[data-ogsc] .email-logo-light,[data-ogsb] .email-logo-light{display:none!important}[data-ogsc] .email-logo-dark,[data-ogsb] .email-logo-dark{display:block!important}";
+      String outlook = "[data-ogsc] .email-content,[data-ogsc] .email-card,[data-ogsb] .email-content,[data-ogsb] .email-card{background-color:" + darkBg + "!important;color:" + darkText
+         + "!important}[data-ogsc] .email-shell,[data-ogsb] .email-shell{background-color:" + darkCanvas + "!important}[data-ogsc] .email-button,[data-ogsb] .email-button{background-color:"
+         + darkPrimary + "!important}[data-ogsc] .email-button a,[data-ogsb] .email-button a{color:" + darkButtonText
+         + "!important}[data-ogsc] .email-callout-cell,[data-ogsb] .email-callout-cell{background-color:" + darkTint + "!important}[data-ogsc] .email-logo-light,[data-ogsb] .email-logo-light{display:none!important}"
+         + "[data-ogsc] .email-logo-dark,[data-ogsb] .email-logo-dark{display:block!important}";
+      String typography = ".email-content h1{font-size:26px;line-height:1.25;margin:0 0 16px}.email-content h2{font-size:21px;line-height:1.3;margin:0 0 12px}"
+         + ".email-content p{margin:0 0 16px}.email-content ul,.email-content ol{margin:0 0 16px;padding-left:22px}.email-content li{margin:0 0 10px}";
       return ("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          + "<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\">"
-         + "<style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media(max-width:640px){.email-content{padding:16px!important;width:100%!important}}"
+         + "<style>:root{color-scheme:light dark;supported-color-schemes:light dark}" + typography + "@media(max-width:640px){.email-outer{padding:12px 8px!important}.email-content{padding:22px 18px!important;width:100%!important}}"
          + "@media(prefers-color-scheme:dark){" + dark + "}" + outlook + "</style></head><body class=\"email-shell\" style=\"margin:0;padding:0;background-color:"
-         + ContrastCheck.color(brand, "backgroundColor") + ";color:" + ContrastCheck.color(brand, "textColor") + "\">"
+         + canvas + ";color:" + text + "\">"
          + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all\">" + EmailTemplateEngine.escape(preheader) + "</div>"
-         + "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td align=\"center\">"
+         + "<table role=\"presentation\" class=\"email-shell\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" bgcolor=\"" + canvas + "\" style=\"background-color:" + canvas
+         + "\"><tr><td align=\"center\" class=\"email-outer\" style=\"padding:28px 12px\">"
          + "<!--[if mso]><table role=\"presentation\" width=\"600\"><tr><td><![endif]-->"
-         + "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;table-layout:fixed\"><tr>"
-         + "<td class=\"email-content\" style=\"padding:24px;font-family:Arial,sans-serif;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;background-color:"
-         + ContrastCheck.color(brand, "backgroundColor") + ";color:" + ContrastCheck.color(brand, "textColor") + "\">" + logos(brand)
-         + body + footer(brand, category, unsubscribe) + "</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>");
+         + "<table role=\"presentation\" class=\"email-card\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" bgcolor=\"" + bg + "\" style=\"max-width:600px;table-layout:fixed;background-color:" + bg
+         + ";border:1px solid " + line + ";border-radius:8px\"><tr>"
+         + "<td class=\"email-content\" style=\"padding:32px 32px 28px;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;background-color:"
+         + bg + ";color:" + text + "\">" + logos(brand, line)
+         + body + footer(brand, category, unsubscribe, line) + "</td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>");
    }
 
    /*******************************************************************************
-    ** Logo alternatives, with dimensions that never force horizontal overflow.
+    ** Logo alternatives, centered above a hairline, with dimensions that never
+    ** force horizontal overflow.
     *******************************************************************************/
-   private static String logos(QRecord brand)
+   private static String logos(QRecord brand, String line)
    {
       String light = brand.getValueString("logoUrl");
+      String wrapper = "<div class=\"email-rule\" style=\"text-align:center;margin:0 0 28px;padding:0 0 22px;border-bottom:1px solid " + line + "\">";
       if(light == null || light.isBlank())
       {
-         return ("<p><strong>" + EmailTemplateEngine.escape(brand.getValueString("label")) + "</strong></p>");
+         return (wrapper + "<strong style=\"font-size:20px\">" + EmailTemplateEngine.escape(brand.getValueString("label")) + "</strong></div>");
       }
       String dark = brand.getValueString("logoDarkUrl");
-      return (logo(light, brand.getValueString("logoAlt"), dark == null ? "" : "email-logo-light", "block")
-         + (dark == null ? "" : logo(dark, brand.getValueString("logoAlt"), "email-logo-dark", "none")));
+      return (wrapper + logo(light, brand.getValueString("logoAlt"), dark == null ? "" : "email-logo-light", "block")
+         + (dark == null ? "" : logo(dark, brand.getValueString("logoAlt"), "email-logo-dark", "none")) + "</div>");
    }
 
    /*******************************************************************************
@@ -88,7 +107,7 @@ public final class EmailLayout
    private static String logo(String url, String alt, String css, String display)
    {
       return ("<img class=\"" + css + "\" src=\"" + EmailTemplateEngine.escape(VariableSchema.url(url)) + "\" alt=\""
-         + EmailTemplateEngine.escape(alt) + "\" width=\"180\" style=\"display:" + display + ";max-width:100%;height:auto\">");
+         + EmailTemplateEngine.escape(alt) + "\" width=\"220\" style=\"display:" + display + ";max-width:100%;height:auto;margin:0 auto\">");
    }
 
    /*******************************************************************************
@@ -96,7 +115,17 @@ public final class EmailLayout
     *******************************************************************************/
    public static String footer(QRecord brand, EmailCategory category, String unsubscribe)
    {
-      StringBuilder footer = new StringBuilder("<footer style=\"margin-top:24px;font-size:12px;overflow-wrap:anywhere\">");
+      return (footer(brand, category, unsubscribe, ContrastCheck.mix(ContrastCheck.color(brand, "backgroundColor"), ContrastCheck.color(brand, "textColor"), 0.15)));
+   }
+
+   /*******************************************************************************
+    ** Footer set apart from the body by a hairline; a div, because some clients
+    ** drop the footer element's styling.
+    *******************************************************************************/
+   private static String footer(QRecord brand, EmailCategory category, String unsubscribe, String line)
+   {
+      StringBuilder footer = new StringBuilder("<div class=\"email-footer email-rule\" style=\"margin-top:32px;padding-top:18px;border-top:1px solid " + line
+         + ";font-size:12px;line-height:1.6;text-align:center;overflow-wrap:anywhere\">");
       footer.append(EmailMarkdown.render(brand.getValueString("footerMarkdown"), brand));
       if(category == EmailCategory.MARKETING)
       {
@@ -116,7 +145,7 @@ public final class EmailLayout
       {
          footer.append("<p><a style=\"color:inherit\" href=\"").append(EmailTemplateEngine.escape(unsubscribe)).append("\">Unsubscribe</a></p>");
       }
-      return (footer.append("</footer>").toString());
+      return (footer.append("</div>").toString());
    }
 
    /*******************************************************************************
