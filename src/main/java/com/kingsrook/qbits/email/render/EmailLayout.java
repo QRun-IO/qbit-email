@@ -67,7 +67,7 @@ public final class EmailLayout
          + "!important}[data-ogsc] .email-callout-cell,[data-ogsb] .email-callout-cell{background-color:" + darkTint + "!important}[data-ogsc] .email-logo-light,[data-ogsb] .email-logo-light{display:none!important}"
          + "[data-ogsc] .email-logo-dark,[data-ogsb] .email-logo-dark{display:block!important}";
       String typography = ".email-content h1{font-size:26px;line-height:1.25;margin:0 0 16px}.email-content h2{font-size:21px;line-height:1.3;margin:0 0 12px}"
-         + ".email-content p{margin:0 0 16px}.email-content ul,.email-content ol{margin:0 0 16px;padding-left:22px}.email-content li{margin:0 0 10px}";
+         + ".email-content p{margin:0 0 16px}.email-content ul,.email-content ol{margin:0 0 16px;padding-left:22px}.email-content li{margin:0 0 10px}.email-footer p{margin:0 0 8px}";
       return ("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          + "<meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\">"
          + "<style>:root{color-scheme:light dark;supported-color-schemes:light dark}" + typography + "@media(max-width:640px){.email-outer{padding:12px 8px!important}.email-content{padding:22px 18px!important;width:100%!important}}"
