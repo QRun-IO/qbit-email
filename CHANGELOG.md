@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Editorial email markup in the Markdown renderer: a paragraph that is only bold text becomes an uppercase eyebrow label, a one-column table with a header becomes a callout card, and an image followed by `{.hero}` becomes a full-width hero with a width attribute for clients that ignore `max-width`. Dark-mode rules cover the callout, eyebrow and card.
 - Inbound email & reply threading support: `email_inbound` table (with DDL and upgrade scripts), `EmailApi` outbound threading headers (`inReplyTo`, `references`) and inbound APIs (`registerInboundHandler`, `ingestInbound`, `reprocessInbound`, `buildReplyToAddress`, `verifyReplyToAddress`), HMAC-SHA256 signed Reply-To tokens, quote stripping and auto-responder loop detection, authenticated inbound webhook routes (`POST {webhookBasePath}/inbound/{kind}/{providerName}` for Postmark, Mailgun, SES, SendGrid and API), and `email_reprocess_inbound` process.
 - Shared-template APIs for permission- and record-lock-checked variable discovery, typed rendering, and idempotent sends with the exact stored subject and template/version provenance. Checked subject results bind replay to the same recipient, category, sender and linked record.
 - Optional host template read/write grants without granting provider, message, brand or PHI administration. Existing per-template edit permissions remain additional requirements.
@@ -13,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 - Built on QQQ 4.1.0-RC.8 (default QQQ profile).
+- Email shell: the card now sits on a slightly darker page canvas with a hairline border, the logo is larger and centered above a rule, body typography (headings, paragraphs, lists) has set sizes and spacing, and the footer is a centered `div` below a rule instead of a `footer` element, in both light and dark schemes.
 
 ### Added
 - Central `email.provider.<id>` and `email.readiness` health checks (DEPENDENCY, EMAIL, 300 seconds), using passive provider state and existing category readiness with deadline and secret-safety coverage. Standard Email health status widget links to central checks. Uses the QQQ 4.1.0-RC.8 health API.
