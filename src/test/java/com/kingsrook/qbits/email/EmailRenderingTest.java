@@ -135,6 +135,25 @@ class EmailRenderingTest
    }
 
    /*******************************************************************************
+    ** Kicker, callout and hero image markup, and the dark-mode rules that follow them.
+    *******************************************************************************/
+   @Test
+   void editorialMarkup()
+   {
+      QRecord brand = new QRecord().withValue("primaryColor", "#B65120").withValue("backgroundColor", "#FAF7F2").withValue("textColor", "#1C1917")
+         .withValue("buttonTextColor", "#ffffff").withValue("darkBackgroundColor", "#1C1917").withValue("darkTextColor", "#FAF7F2").withValue("darkPrimaryColor", "#E07B45")
+         .withValue("darkButtonTextColor", "#1C1917").withValue("label", "Brand");
+      String html = EmailMarkdown.render("![Alt](https://example.com/hero.png){.hero}\n\n**Week 1 of 12**\n\n# Headline\n\nBody **bold lead** text.\n\n| Build this week |\n|-|\n| A bench hook. |\n\n| A | B |\n|-|-|\n| One | Two |", brand);
+      assertThat(html).contains("width=\"552\"", "display:block;width:100%", "email-kicker", "text-transform:uppercase", "Week 1 of 12",
+         "email-callout-cell", "border-left:4px solid #B65120", "Build this week", "A bench hook.", "<h1>", "<strong>bold lead</strong>").doesNotContain("{.hero}");
+      assertThat(html.indexOf("style=\"max-width:100%;height:auto\"")).as("hero must not carry two style attributes").isEqualTo(-1);
+      assertThat(html).as("a two column table stays a normal table").contains("<th style=\"padding:6px;border:1px solid #888;overflow-wrap:anywhere\">A</th>");
+      assertThat(html.split("email-callout-cell", -1).length - 1).isEqualTo(1);
+      String page = EmailLayout.render(html, "", brand, EmailCategory.TRANSACTIONAL, null);
+      assertThat(page).contains(".email-callout-cell{background-color:", ".email-kicker{color:", ".email-card{border-color:", "class=\"email-footer email-rule\"").doesNotContain("<footer");
+   }
+
+   /*******************************************************************************
     ** Both schemes, logo variants and category-specific footers are present.
     *******************************************************************************/
    @Test

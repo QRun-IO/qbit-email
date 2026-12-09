@@ -74,6 +74,32 @@ public final class ContrastCheck
    }
 
    /*******************************************************************************
+    ** Blend two six-digit hex colors; weight is the share of the second color.
+    *******************************************************************************/
+   public static String mix(String first, String second, double weight)
+   {
+      StringBuilder result = new StringBuilder("#");
+      for(int i = 0; i < 3; i++)
+      {
+         int a = Integer.parseInt(first.substring(1 + i * 2, 3 + i * 2), 16);
+         int b = Integer.parseInt(second.substring(1 + i * 2, 3 + i * 2), 16);
+         result.append(String.format(Locale.ROOT, "%02x", (int) Math.round(a + (b - a) * weight)));
+      }
+      return (result.toString());
+   }
+
+   /*******************************************************************************
+    ** Brand color that is safe to use as text on the card: the primary color when it
+    ** has AA contrast on the background, otherwise the normal text color.
+    *******************************************************************************/
+   public static String accent(QRecord brand, boolean dark)
+   {
+      String primary = color(brand, dark ? "darkPrimaryColor" : "primaryColor");
+      String background = color(brand, dark ? "darkBackgroundColor" : "backgroundColor");
+      return (ratio(primary, background) >= 4.5 ? primary : color(brand, dark ? "darkTextColor" : "textColor"));
+   }
+
+   /*******************************************************************************
     ** Contrast is independent of which color is lighter.
     *******************************************************************************/
    public static double ratio(String first, String second)
