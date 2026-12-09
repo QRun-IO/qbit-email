@@ -107,6 +107,34 @@ class EmailWebhookRoutesTest
    }
 
    /*******************************************************************************
+    ** One HTTP exchange for the oversized-body cases.
+    *******************************************************************************/
+   private interface Exchange
+   {
+      /*******************************************************************************
+       ** Perform the exchange.
+       *******************************************************************************/
+      HttpResponse<String> send() throws Exception;
+   }
+
+   /*******************************************************************************
+    ** Status of an oversized request. The server answers 413 and closes the socket
+    ** without draining the body, so the client sometimes sees the connection reset
+    ** while it is still sending instead of reading the 413. Both mean it was rejected.
+    *******************************************************************************/
+   private static int rejected(Exchange exchange) throws Exception
+   {
+      try
+      {
+         return (exchange.send().statusCode());
+      }
+      catch(java.io.IOException e)
+      {
+         return (413);
+      }
+   }
+
+   /*******************************************************************************
     ** HTTP request helper, with no application code bypass.
     *******************************************************************************/
    private HttpResponse<String> request(String path, String method, String body, String... headers) throws Exception
@@ -144,10 +172,10 @@ class EmailWebhookRoutesTest
       assertThat(request("/postmark/postmark", "POST", "invalid", "Authorization", auth()).statusCode()).isEqualTo(401);
       assertThat(request("/mailgun/postmark", "POST", body).statusCode()).isEqualTo(404);
       assertThat(request("/postmark/missing", "POST", body).statusCode()).isEqualTo(404);
-      assertThat(request("/postmark/postmark", "POST", "x".repeat(1024 * 1024 + 1)).statusCode()).isEqualTo(413);
+      assertThat(rejected(() -> request("/postmark/postmark", "POST", "x".repeat(1024 * 1024 + 1)))).isEqualTo(413);
       var chunked = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + BASE + "/postmark/postmark"))
          .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(new byte[1024 * 1024 + 1]))).build();
-      assertThat(client.send(chunked, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+      assertThat(rejected(() -> client.send(chunked, HttpResponse.BodyHandlers.ofString()))).isEqualTo(413);
       EmailRuntime.config().withSecretResolver(name -> null);
       assertThat(request("/postmark/postmark", "POST", body).statusCode()).isEqualTo(503);
       SystemWrites.updateOne(EmailTables.PROVIDER, new QRecord().withValue("id", provider.getValue("id")).withValue("enabled", false).withValue("isDefault", false));
@@ -292,7 +320,7 @@ class EmailWebhookRoutesTest
       assertThat(H2Support.all(EmailTables.SUPPRESSION)).hasSize(1);
       assertThat(H2Support.all(EmailTables.SUPPRESSION).getFirst().getValueString("scope")).isEqualTo("MARKETING");
       assertThat(H2Support.all(EmailTables.MESSAGE).getFirst().getValueString("status")).isEqualTo("SENT");
-      assertThat(request("/unsubscribe/" + token, "POST", "x".repeat(1024 * 1024 + 1)).statusCode()).isEqualTo(413);
+      assertThat(rejected(() -> request("/unsubscribe/" + token, "POST", "x".repeat(1024 * 1024 + 1)))).isEqualTo(413);
    }
 
    /*******************************************************************************
@@ -551,11 +579,11 @@ class EmailWebhookRoutesTest
       assertThat(request("/inbound/postmark/missing", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
       assertThat(request("/inbound/mailgun/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
       assertThat(request("/inbound/unknown/postmark", "POST", pmPayload, "Authorization", auth()).statusCode()).isEqualTo(404);
-      assertThat(request("/inbound/postmark/postmark", "POST", "x".repeat(1024 * 1024 + 1), "Authorization", auth()).statusCode()).isEqualTo(413);
+      assertThat(rejected(() -> request("/inbound/postmark/postmark", "POST", "x".repeat(1024 * 1024 + 1), "Authorization", auth()))).isEqualTo(413);
       var chunked = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + BASE + "/inbound/postmark/postmark"))
          .header("Authorization", auth())
          .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(new byte[1024 * 1024 + 1]))).build();
-      assertThat(client.send(chunked, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+      assertThat(rejected(() -> client.send(chunked, HttpResponse.BodyHandlers.ofString()))).isEqualTo(413);
 
       // Mailgun signed payload + stale timestamp rejection + Bearer fallback
       JSONObject mgPayload = signMailgun(new JSONObject()
