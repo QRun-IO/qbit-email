@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -24,20 +29,21 @@ package com.kingsrook.qbits.email.phi;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.Serializable;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import com.kingsrook.qbits.email.EmailRuntime;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueKeySourceMetaData;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueTokens;
+import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.tables.QTableMetaData;
-import com.kingsrook.qqq.backend.core.utils.ValueUtils;
 
 
 /*******************************************************************************
- ** STAND-IN(core=#1161-impl, removeBy=RC.7). Mirrors ClassifiedValueTokens.
+ ** Use the instance audit policy when installed, otherwise preserve the Email secret resolver.
  ** Tokens are comparisons, never recoverable snapshots. No secret is retained.
  *******************************************************************************/
 public final class EmailValueTokens
@@ -50,12 +56,15 @@ public final class EmailValueTokens
    }
 
    /*******************************************************************************
-    ** Bind to table, field and record identity. TODO core: wipe-rule record
-    ** fields will produce shred:v1; context values must never use shred:v1.
+    ** Core selects the per-record key when a wipe rule applies.
     *******************************************************************************/
    public static String forRecordField(QTableMetaData table, QFieldMetaData field, Serializable pk, Serializable value)
    {
-      return (token(List.of(table.getName(), field.getName(), String.valueOf(pk)), value));
+      if(hasAuditPolicy())
+      {
+         return (ClassifiedValueTokens.forRecordField(table, field, pk, value));
+      }
+      return (resolverToken(List.of(table.getName(), field.getName(), String.valueOf(pk)), value));
    }
 
    /*******************************************************************************
@@ -63,11 +72,11 @@ public final class EmailValueTokens
     *******************************************************************************/
    public static String forContext(List<String> bindingParts, Serializable value)
    {
-      if(value instanceof Boolean || canonical(value).codePoints().distinct().count() < 4)
+      if(lowEntropy(value))
       {
          return (changed());
       }
-      return (token(bindingParts, value));
+      return (hasAuditPolicy() ? ClassifiedValueTokens.forContext(bindingParts, value) : resolverToken(bindingParts, value));
    }
 
    /*******************************************************************************
@@ -75,7 +84,7 @@ public final class EmailValueTokens
     *******************************************************************************/
    public static String changed()
    {
-      return ("changed:v1");
+      return (ClassifiedValueTokens.changed());
    }
 
    /*******************************************************************************
@@ -83,7 +92,11 @@ public final class EmailValueTokens
     *******************************************************************************/
    public static boolean verifyRecordField(QTableMetaData table, QFieldMetaData field, Serializable pk, Serializable value, String token)
    {
-      return (matches(token, forRecordField(table, field, pk, value)));
+      if(hasAuditPolicy())
+      {
+         return (ClassifiedValueTokens.verifyRecordField(table, field, pk, value, token));
+      }
+      return (matches(token, resolverToken(List.of(table.getName(), field.getName(), String.valueOf(pk)), value)));
    }
 
    /*******************************************************************************
@@ -91,25 +104,45 @@ public final class EmailValueTokens
     *******************************************************************************/
    public static boolean verifyContext(List<String> bindingParts, Serializable value, String token)
    {
-      return (matches(token, forContext(bindingParts, value)));
+      if(lowEntropy(value))
+      {
+         return (false);
+      }
+      return (hasAuditPolicy() ? ClassifiedValueTokens.verifyContext(bindingParts, value, token) : matches(token, resolverToken(bindingParts, value)));
    }
 
    /*******************************************************************************
-    ** Stable canonical representation shared with future core.
+    ** Use the same value representation as the audit log.
     *******************************************************************************/
    public static String canonical(Serializable value)
    {
-      if(value instanceof BigDecimal decimal)
-      {
-         return (decimal.stripTrailingZeros().toPlainString());
-      }
-      return (ValueUtils.getValueAsString(value));
+      return (ClassifiedValueTokens.canonical(value));
+   }
+
+
+
+   /*******************************************************************************
+    ** Never replace a configured instance policy with an Email-specific key.
+    *******************************************************************************/
+   private static boolean hasAuditPolicy()
+   {
+      return (ClassifiedValueKeySourceMetaData.of(QContext.getQInstance()) != null);
+   }
+
+
+
+   /*******************************************************************************
+    ** Keep predictable context inputs out of snapshots even when Core has a key.
+    *******************************************************************************/
+   private static boolean lowEntropy(Serializable value)
+   {
+      return (value == null || value instanceof Boolean || canonical(value).codePoints().distinct().count() < 4);
    }
 
    /*******************************************************************************
     ** Construct the versioned HMAC without logging key or input.
     *******************************************************************************/
-   private static String token(List<String> parts, Serializable value)
+   private static String resolverToken(List<String> parts, Serializable value)
    {
       try
       {

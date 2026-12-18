@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -34,6 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.NOW;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.SECRET;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.TOPIC;
+import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.certificatePem;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.certificateTime;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.resource;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.response;
@@ -119,7 +125,7 @@ class WebhookVerifiersTest
    @ValueSource(strings = {"1", "2"})
    void snsSignatureAndCache(String version) throws Exception
    {
-      String pem = resource("/sns-test/test-only-certificate.pem");
+      String pem = certificatePem();
       AtomicInteger requests = new AtomicInteger();
       var verifier = new SnsVerifier(request ->
       {
@@ -147,7 +153,7 @@ class WebhookVerifiersTest
    void snsTimestampWindow() throws Exception
    {
       AtomicInteger requests = new AtomicInteger();
-      String pem = resource("/sns-test/test-only-certificate.pem");
+      String pem = certificatePem();
       var verifier = new SnsVerifier(request ->
       {
          requests.incrementAndGet();
@@ -207,7 +213,7 @@ class WebhookVerifiersTest
    @Test
    void snsConfirmationsAndFailures() throws Exception
    {
-      String pem = resource("/sns-test/test-only-certificate.pem");
+      String pem = certificatePem();
       AtomicInteger confirms = new AtomicInteger();
       var verifier = new SnsVerifier(request ->
       {

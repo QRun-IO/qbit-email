@@ -29,7 +29,7 @@ Design: `docs/DESIGN.md`.
 - `EmailRuntime` resolves config from the current instance; `EmailIntegrations` declares ESB, API and Quick Search tables.
 - `template`: parsed variable language/schema, locale resolution, immutable versions, version-bound PHI approval, MJML compilation, lazy secure-message built-in and inline preview.
 - `render`: CommonMark extensions, table-based light/dark layout, contrast validation, text conversion and unsubscribe-link signing (handler is phase c).
-- `phi`: RC.5 classification/token stand-ins and AES-GCM encryption; only dispatch decrypts bodies.
+- `phi`: Core classifications, audit tokens and AES-GCM encryption. Only dispatch decrypts bodies.
 - `app/EmailHome`: viewer-scoped counts and inline cards, with standard hourly/suppression chart widgets.
 - Version operations serialize on the template row; active/approved version selectors are parent-scoped.
 - Preview UI API endpoint awaits RC.6; webhook/unsubscribe handlers remain phase c.

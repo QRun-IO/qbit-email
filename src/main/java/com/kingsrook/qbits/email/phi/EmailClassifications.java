@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -22,12 +27,13 @@ package com.kingsrook.qbits.email.phi;
 
 
 import com.kingsrook.qbits.email.EmailQBitConfig;
+import com.kingsrook.qqq.backend.core.actions.ai.AiDataClassifications;
+import com.kingsrook.qqq.backend.core.model.metadata.security.DataClassification;
 import com.kingsrook.qqq.backend.core.model.metadata.tables.QTableMetaData;
 
 
 /*******************************************************************************
- ** STAND-IN(core=#1142, removeBy=RC.7). Core classification wins when available;
- ** overrides then schema declarations provide the RC.5 compatibility contract.
+ ** Resolve Core metadata first, then the Email override and schema declaration.
  *******************************************************************************/
 public final class EmailClassifications
 {
@@ -47,28 +53,16 @@ public final class EmailClassifications
    }
 
    /*******************************************************************************
-    ** Resolve a field without a compile-time dependency on unreleased core.
+    ** Use the field classification or its inherited table classification when available.
     *******************************************************************************/
    public static Level ofField(QTableMetaData table, String field, String declared, EmailQBitConfig config)
    {
       if(table != null && field != null)
       {
-         try
+         DataClassification classification = AiDataClassifications.ofField(table, field);
+         if(classification != null)
          {
-            Class<?> core = Class.forName("com.kingsrook.qqq.backend.core.actions.ai.AiDataClassifications");
-            Object value = core.getMethod("ofField", QTableMetaData.class, String.class).invoke(null, table, field);
-            if(value instanceof Enum<?> level)
-            {
-               return (Level.valueOf(level.name()));
-            }
-         }
-         catch(ClassNotFoundException e)
-         {
-            // Expected on RC.5; use the explicit stand-in configuration.
-         }
-         catch(ReflectiveOperationException | IllegalArgumentException e)
-         {
-            throw (new IllegalArgumentException("Field classification is unavailable"));
+            return (Level.valueOf(classification.name()));
          }
          Level override = config.getClassificationOverrides().get(table.getName() + "." + field);
          if(override != null)
@@ -84,19 +78,7 @@ public final class EmailClassifications
     *******************************************************************************/
    public static boolean hasSource(QTableMetaData table, String field, EmailQBitConfig config)
    {
-      if(config.getClassificationOverrides().containsKey(table.getName() + "." + field))
-      {
-         return (true);
-      }
-      try
-      {
-         Class<?> core = Class.forName("com.kingsrook.qqq.backend.core.actions.ai.AiDataClassifications");
-         return (core.getMethod("ofField", QTableMetaData.class, String.class).invoke(null, table, field) instanceof Enum<?>);
-      }
-      catch(ReflectiveOperationException e)
-      {
-         return (false);
-      }
+      return (AiDataClassifications.ofField(table, field) != null || config.getClassificationOverrides().containsKey(table.getName() + "." + field));
    }
 
    /*******************************************************************************

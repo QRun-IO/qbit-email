@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -54,6 +59,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.NOW;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.SECRET;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.TOPIC;
+import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.certificatePem;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.certificateTime;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.message;
 import static com.kingsrook.qbits.email.tracking.TrackingTestSupport.provider;
@@ -83,7 +89,7 @@ class EmailWebhookRoutesTest
    {
       instance = H2Support.setup(c -> c.withWebhookBasePath(BASE).withPublicBaseUrl("https://app.example.com").withSecretResolver(name -> SECRET));
       EmailRuntime.setClock(Clock.fixed(NOW, ZoneOffset.UTC));
-      String pem = resource("/sns-test/test-only-certificate.pem");
+      String pem = certificatePem();
       var routes = new EmailWebhookRouteProvider(new SnsVerifier(request ->
       {
          fetched.add(request.uri().toString());

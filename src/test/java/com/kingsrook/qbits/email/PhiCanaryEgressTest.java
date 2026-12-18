@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -28,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import com.kingsrook.qbits.email.app.EmailHome;
 import com.kingsrook.qbits.email.bridge.EmailTemplatedMessageInput;
@@ -43,7 +49,11 @@ import com.kingsrook.qbits.email.processes.EmailProcesses;
 import com.kingsrook.qbits.email.support.EmailStore;
 import com.kingsrook.qbits.email.support.SystemWrites;
 import com.kingsrook.qbits.email.template.EmailVersions;
+import com.kingsrook.qqq.backend.core.actions.ai.AiFieldMetaData;
 import com.kingsrook.qqq.backend.core.actions.messaging.SendMessageAction;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueKeySource;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueKeySourceMetaData;
+import com.kingsrook.qqq.backend.core.actions.permissions.fieldaccess.ClassifiedValueTokens;
 import com.kingsrook.qqq.backend.core.actions.processes.RunProcessAction;
 import com.kingsrook.qqq.backend.core.actions.tables.QueryAction;
 import com.kingsrook.qqq.backend.core.context.QContext;
@@ -52,6 +62,7 @@ import com.kingsrook.qqq.backend.core.model.actions.tables.query.QueryInput;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldMetaData;
 import com.kingsrook.qqq.backend.core.model.metadata.fields.QFieldType;
+import com.kingsrook.qqq.backend.core.model.metadata.security.DataClassification;
 import com.kingsrook.qqq.backend.core.model.metadata.tables.QTableMetaData;
 import com.kingsrook.qqq.backend.module.rdbms.jdbc.ConnectionManager;
 import com.kingsrook.qqq.backend.module.rdbms.model.metadata.RDBMSBackendMetaData;
@@ -119,11 +130,11 @@ class PhiCanaryEgressTest
 
 
    /*******************************************************************************
-    ** The stand-in matches core ClassifiedValueTokens (QRun-IO/qqq#1182) on its
+    ** The Email resolver matches Core ClassifiedValueTokens (QRun-IO/qqq#1182) on its
     ** published context vector: key bytes 00..1f, key id env1.
     *******************************************************************************/
    @Test
-   void standInMatchesCoreVector()
+   void emailResolverMatchesCoreVector()
    {
       coreVectorKey = true;
       try
@@ -426,4 +437,64 @@ class PhiCanaryEgressTest
       assertThat(row.getValueString("variablesSnapshot")).contains("name", "hmac:v1:").doesNotContain(canary, "unused", "never-load-this", "\"id\"");
    }
 
+
+   /*******************************************************************************
+    ** A Core classification takes precedence over an Email fallback.
+    *******************************************************************************/
+   @Test
+   void coreFieldClassification()
+   {
+      patient.getField("name").withSupplementalMetaData(new AiFieldMetaData().withClassification(DataClassification.PII));
+      assertThat(EmailClassifications.ofField(patient, "name", "PUBLIC", EmailRuntime.config())).isEqualTo(EmailClassifications.Level.PII);
+      assertThat(EmailClassifications.hasSource(patient, "name", new EmailQBitConfig())).isTrue();
+      assertThat(EmailClassifications.hasSource(patient, "id", new EmailQBitConfig())).isFalse();
+   }
+
+
+
+   /*******************************************************************************
+    ** The audit key policy controls snapshots. Verification cannot recreate a wiped key.
+    *******************************************************************************/
+   @Test
+   void sharedAuditKeys()
+   {
+      QFieldMetaData field = patient.getField("name");
+      String legacy = EmailValueTokens.forRecordField(patient, field, 1, canary);
+      var keys = new ClassifiedValueKeySource()
+      {
+         private boolean wiped;
+
+         @Override
+         public Optional<KeyAndId> instanceKey()
+         {
+            return (Optional.of(new KeyAndId(Base64.getDecoder().decode(secret("QQQ_AUDIT_HMAC_KEY")), "env1")));
+         }
+
+         @Override
+         public Optional<KeyAndId> keyForRecordField(String table, String field, Serializable pk, boolean create)
+         {
+            if(wiped)
+            {
+               assertThat(create).isFalse();
+               return (Optional.empty());
+            }
+            return (Optional.of(new KeyAndId(new byte[32], "record")));
+         }
+      };
+      ClassifiedValueKeySourceMetaData.ofOrWithNew(QContext.getQInstance()).withKeySourceInstance(keys);
+      assertThat(EmailValueTokens.verifyRecordField(patient, field, 1, canary, legacy)).isTrue();
+      String record = EmailValueTokens.forRecordField(patient, field, 1, canary);
+      assertThat(record).startsWith("shred:v1:record:").isEqualTo(ClassifiedValueTokens.forRecordField(patient, field, 1, canary));
+      assertThat(EmailValueTokens.verifyRecordField(patient, field, 1, canary, record)).isTrue();
+      assertThat(EmailValueTokens.verifyRecordField(patient, field, 2, canary, record)).isFalse();
+      keys.wiped = true;
+      assertThat(EmailValueTokens.verifyRecordField(patient, field, 1, canary, record)).isFalse();
+      List<String> binding = List.of("email", "notice", "patient", "1");
+      String context = EmailValueTokens.forContext(binding, canary);
+      assertThat(context).startsWith("hmac:v1:env1:").isEqualTo(ClassifiedValueTokens.forContext(binding, canary));
+      assertThat(EmailValueTokens.verifyContext(binding, canary, context)).isTrue();
+      assertThat(EmailValueTokens.verifyContext(binding, canary, record)).isFalse();
+      assertThat(EmailValueTokens.forContext(binding, true)).isEqualTo("changed:v1");
+      assertThat(EmailValueTokens.verifyContext(binding, true, ClassifiedValueTokens.forContext(binding, true))).isFalse();
+   }
 }

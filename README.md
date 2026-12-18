@@ -13,8 +13,8 @@ qbit-object-storage is wired in.
 
 ## Install
 
-Requires Java 21, QQQ **4.1.0-RC.8**, and a transactional RDBMS with the supplied unique
-constraints. Apply [the PostgreSQL DDL](docs/ddl/email-postgres.sql) before producing the qbit. SQL timestamps store UTC values without a timezone, matching QQQ RC.5.
+This candidate requires Java 21, QQQ **4.3.0-RC.1**, and a transactional RDBMS with the supplied unique
+constraints. Apply [the PostgreSQL DDL](docs/ddl/email-postgres.sql) before producing the qbit. SQL timestamps store UTC values without a timezone, matching the supplied schema.
 The physical table names equal their metadata names; `backendName` selects the host's
 QQQ database backend, as it does in qbit-webhooks.
 
@@ -441,9 +441,8 @@ the unique name settles concurrent callers. An invalid definition throws
 ## PHI and PII
 
 `withRecordVariable` reads through `QueryAction` in the sender's QContext; it does not
-open an authorized scope. Core password masking is preserved. RC.5 does not enforce
-ordinary `FieldSecurityLock` during QueryAction, so the email record loader also
-applies the field lock against the sender's security keys before copying any values.
+open an authorized scope. Core password masking is preserved. The Email record loader also
+checks `FieldSecurityLock` against the sender's security keys before copying any values.
 Classification precedence is reflective core `AiDataClassifications.ofField`, config
 `classificationOverrides`, schema declaration, then PUBLIC.
 
@@ -459,12 +458,17 @@ attestation and tracking are checked again immediately before dispatch.
 a required URL variable `link` and brand built-ins; use it to send a sign-in link
 without putting patient data into email.
 
-PII/PHI snapshot values become `hmac:v1:<keyId>:<base64url>`, or `changed:v1` without
-a valid base64 `QQQ_AUDIT_HMAC_KEY`. Record tokens bind table, field and primary key;
-context tokens bind `email`, template name, variable name and message id. Context
-booleans and values with fewer than four distinct characters always use `changed:v1`.
-`shred:v1` is reserved for future core wipe-rule record fields and is never produced
-for context values. The classification and token helpers are explicit RC.7 stand-ins.
+Core field and table classifications take precedence over Email overrides. Where a host
+registers a `ClassifiedValueKeySource`, Email uses Core's audit policy for PII/PHI snapshots.
+Record tokens bind the table, field and primary key. A per-record key yields `shred:v1`,
+and verification never creates a replacement key. Other keyed values use `hmac:v1`.
+Context tokens bind `email`, template name, variable name and message id. Booleans and
+values with fewer than four distinct characters always use `changed:v1` in that context.
+
+Hosts without an audit policy retain the Email secret resolver for `QQQ_AUDIT_HMAC_KEY`
+and `QQQ_AUDIT_HMAC_KEY_ID`. A missing or malformed base64 key produces `changed:v1`.
+When adding a policy to an existing host, keep the same instance key and identifier
+to verify existing HMAC snapshots. Test a sample before switching keys.
 
 PHI-approved subjects and HTML/text bodies are AES-256-GCM encrypted as
 `enc:v1:<base64url(iv|ciphertext|tag)>`, using SHA-256 of `QQQ_EMAIL_BODY_KEY`.
@@ -606,7 +610,7 @@ All settings have fluent `withX` setters and getters.
 | `publicBaseUrl` | Public app URL for signed unsubscribe links |
 | `webhookBasePath` | `/qqq/hooks/email`; absolute path outside `/qqq/v1` |
 | `mjmlCompiler` | Optional `MjmlCompilerInterface`; required for MJML activation |
-| `classificationOverrides` | Map of `table.field` to `EmailClassifications.Level` for RC.5 |
+| `classificationOverrides` | Map of `table.field` to `EmailClassifications.Level` when Core has no classification |
 | `defaultProviderName` | Optional named provider override; otherwise enabled default row |
 | `bridgeProviderName` | `qbitEmail` |
 | `secretResolver`, `allowedEnvNames` | `System::getenv`, empty additional allowlist |
@@ -637,7 +641,7 @@ PHI canary egress, encryption, preview widgets and home data.
 
 ## Durable jobs
 
-Built on QQQ **4.1.0-RC.8**. Enable `DurableJobsMetaData` and define the jobs tables
+Built on QQQ **4.3.0-RC.1**. Enable `DurableJobsMetaData` and define the jobs tables
 **before** producing the email qbit: `EmailQBitProducer` automatically registers
 `EmailJobEffectTarget` under target name `email`. If jobs are enabled later, call
 `EmailJobEffectTarget.register(instance)` afterward. Registration is a no-op when
@@ -664,3 +668,12 @@ exactly-once inbox delivery. See the [schema upgrade and provider notes](docs/DU
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Build, install and use the QQQ 4.3 candidate
+
+Use Java 21. Make sure Maven can resolve QQQ 4.3.0-RC.1, qbit-build-parent 3.0.0-RC.1 and any required sibling QBits.
+Run `bash ./mvnw -B -Pui-demo install` from the repository root to test and install the candidate locally.
+Add `com.kingsrook.qbits:qbit-email:0.2.0-RC.5` to a test application. The entry point is `com.kingsrook.qbits.email.EmailQBitProducer`.
+
+The release target is the Product tier of KofTwentyTwo standards 1.2.1. Certification is pending.
+See [contribution guidelines](CONTRIBUTING.md) and [security reporting and support](SECURITY.md).

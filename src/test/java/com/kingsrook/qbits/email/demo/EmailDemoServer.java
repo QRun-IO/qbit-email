@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -51,6 +56,7 @@ import com.kingsrook.qqq.backend.core.context.QContext;
 import com.kingsrook.qqq.backend.core.exceptions.QException;
 import com.kingsrook.qqq.backend.core.instances.AbstractQQQApplication;
 import com.kingsrook.qqq.backend.core.instances.QInstanceValidator;
+import com.kingsrook.qqq.backend.core.logging.QLogger;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
 import com.kingsrook.qqq.backend.core.model.metadata.QAuthenticationType;
 import com.kingsrook.qqq.backend.core.model.metadata.QInstance;
@@ -63,6 +69,7 @@ import com.kingsrook.qqq.backend.module.rdbms.model.metadata.RDBMSBackendMetaDat
 import com.kingsrook.qqq.middleware.javalin.QApplicationJavalinServer;
 import software.amazon.awssdk.services.sesv2.SesV2Client;
 import software.amazon.awssdk.services.sesv2.model.SendEmailResponse;
+import static com.kingsrook.qqq.backend.core.logging.LogUtils.logPair;
 
 
 /*******************************************************************************
@@ -75,6 +82,7 @@ import software.amazon.awssdk.services.sesv2.model.SendEmailResponse;
  *******************************************************************************/
 public class EmailDemoServer extends AbstractQQQApplication
 {
+   private static final QLogger              LOG      = QLogger.getLogger(EmailDemoServer.class);
    private static final RDBMSBackendMetaData DATABASE = backend();
 
    /*******************************************************************************
@@ -243,7 +251,8 @@ public class EmailDemoServer extends AbstractQQQApplication
          }
       }
       EmailRuntime.setClock(null);
-      System.out.println("Seeded " + H2Support.all(EmailTables.MESSAGE).size() + " messages, " + H2Support.all(EmailTables.ATTEMPT).size() + " real attempts; " + mail.getReceivedMessages().length + " captured SMTP deliveries.");
+      LOG.info("Seeded email demo", logPair("messages", H2Support.all(EmailTables.MESSAGE).size()),
+         logPair("attempts", H2Support.all(EmailTables.ATTEMPT).size()), logPair("deliveries", mail.getReceivedMessages().length));
       QContext.clear();
       return (Map.of("message", messageId, "version", v2.getValueInteger("id"), "provider", relay.getValueInteger("id")));
    }
@@ -277,10 +286,10 @@ public class EmailDemoServer extends AbstractQQQApplication
          Map<String, Integer> ids = seed(instance, mail, closedPort);
          new QApplicationJavalinServer(application).withPort(port).withServeFrontendNext(true).start();
          String base = "http://localhost:" + port + "/app/";
-         System.out.println("Home: " + base + "email");
-         System.out.println("Message: " + base + EmailTables.MESSAGE + "/" + ids.get("message"));
-         System.out.println("Template preview: " + base + EmailTables.VERSION + "/" + ids.get("version"));
-         System.out.println("Provider: " + base + EmailTables.PROVIDER + "/" + ids.get("provider"));
+         LOG.info("Home", logPair("url", base + "email"));
+         LOG.info("Message", logPair("url", base + EmailTables.MESSAGE + "/" + ids.get("message")));
+         LOG.info("Template preview", logPair("url", base + EmailTables.VERSION + "/" + ids.get("version")));
+         LOG.info("Provider", logPair("url", base + EmailTables.PROVIDER + "/" + ids.get("provider")));
       }
       catch(Exception e)
       {

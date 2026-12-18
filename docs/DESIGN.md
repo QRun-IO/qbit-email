@@ -405,10 +405,9 @@ content), url (clicks only). Opens and clicks are stored only when the provider 
 ### 7.1 Classification
 Variables bound to a field (schema `table` + `field`, or `withRecordVariable`) take that field's
 classification from core `AiDataClassifications.ofField` (`DataClassification` PUBLIC,
-CONFIDENTIAL, PII, PHI; core #1142, first in 4.1.0-RC.6). Until RC.6 the qbit uses a stand-in,
-`EmailClassifications` (reflective lookup of the core class, else config-declared
-classifications), marked for replacement. Unbound variables may be declared PII or PHI in the
-schema.
+CONFIDENTIAL, PII, PHI). When the field and table have no classification, Email checks
+the configured override, then the schema declaration. Unbound variables may be declared PII
+or PHI in the schema.
 
 ### 7.2 Refusal
 - Activation and sending refuse a template whose variables include PII or PHI unless it is
@@ -434,8 +433,8 @@ Following core `docs/SECURED-DATA.md` (section 15, QRun-IO/qqq#1161):
     collide with a record binding. They get `hmac:v1` only; a low-entropy value (booleans, values
     with under 4 distinct characters) gets `changed:v1`, because there is no record key to shred.
   - No key configured: `changed:v1`.
-  - Until core ships the helper, the qbit carries `EmailValueTokens`, marked
-    `STAND-IN(core=#1161-impl, removeBy=RC.7)`, with the same names and output.
+  - Email uses Core's configured key source for creation and verification. Without an instance
+    policy, existing hosts continue to supply the audit key and identifier via the Email resolver.
 - The subject and bodies of `phi_approved` messages are stored AES-256-GCM encrypted with a key
   from `QQQ_EMAIL_BODY_KEY` (no key: `phi_approved` sends are refused) and cleared after
   `bodyRetentionDays` once final.
@@ -564,8 +563,7 @@ and appLabel, securityFields and recordSecurityLocks (multi-tenant hosts).
 | (d) | consumer migrations | each consumer's own tests; a contract test of `EmailService` |
 | (e) | inbound | design only for now |
 
-Dependencies: phase (a) builds on QQQ 4.1.0-RC.5 with the classification stand-in, and moves to
-later RCs for `DataClassification` and Preferences when their APIs are released.
+This candidate builds on QQQ 4.3.0-RC.1 and uses its classification and audit APIs.
 
 ## 16. Owner steps (outside code)
 - **PMG (kof22):** none; the relay already accepts the cluster.

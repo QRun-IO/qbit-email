@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2021-2025 Kingsrook, LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * QQQ - Low-code Application Framework for Engineers.
  * Copyright (C) 2021-2025.  Kingsrook, LLC
  * 651 N Broad St Ste 205 # 6917 | Middletown DE 19709 | United States
@@ -23,19 +28,19 @@ package com.kingsrook.qbits.email.tracking;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.net.ssl.SSLSession;
+import java.math.BigInteger;
 import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.Signature;
-import java.security.cert.CertificateFactory;
-import java.security.cert.X509Certificate;
-import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +48,9 @@ import com.kingsrook.qbits.email.H2Support;
 import com.kingsrook.qbits.email.metadata.EmailTables;
 import com.kingsrook.qbits.email.support.SystemWrites;
 import com.kingsrook.qqq.backend.core.model.data.QRecord;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.json.JSONObject;
 
 /*******************************************************************************
@@ -62,7 +70,7 @@ public final class TrackingTestSupport
    }
 
    /*******************************************************************************
-    ** Load a synthetic JSON or test-only PEM fixture from the classpath.
+    ** Load a synthetic JSON fixture from the classpath.
     *******************************************************************************/
    public static String resource(String name) throws Exception
    {
@@ -108,15 +116,52 @@ public final class TrackingTestSupport
    }
 
    /*******************************************************************************
-    ** Test certificate controls the verification date independent of execution day.
+    ** Generate the SNS fixture only for tests that need it. The key stays in memory.
     *******************************************************************************/
-   public static Instant certificateTime() throws Exception
+   private static class SnsCertificate
    {
-      try(var stream = TrackingTestSupport.class.getResourceAsStream("/sns-test/test-only-certificate.pem"))
+      private static final PrivateKey KEY;
+      private static final String     PEM;
+
+      static
       {
-         var cert = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(stream);
-         return (cert.getNotBefore().toInstant().plusSeconds(60));
+         try
+         {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            KeyPair pair = generator.generateKeyPair();
+            KEY = pair.getPrivate();
+            X500Name name = new X500Name("CN=Synthetic SNS fixture");
+            var builder = new JcaX509v3CertificateBuilder(name, BigInteger.ONE, Date.from(NOW.minusSeconds(3600)),
+               Date.from(NOW.plusSeconds(3600)), name, pair.getPublic());
+            byte[] certificate = builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(KEY)).getEncoded();
+            PEM = "-----BEGIN CERTIFICATE-----\n" + Base64.getMimeEncoder().encodeToString(certificate) + "\n-----END CERTIFICATE-----\n";
+         }
+         catch(Exception e)
+         {
+            throw (new ExceptionInInitializerError(e));
+         }
       }
+   }
+
+
+
+   /*******************************************************************************
+    ** The fake HTTP endpoint supplies the public certificate to the verifier.
+    *******************************************************************************/
+   public static String certificatePem()
+   {
+      return (SnsCertificate.PEM);
+   }
+
+
+
+   /*******************************************************************************
+    ** Verify against a fixed instant within the generated certificate's validity.
+    *******************************************************************************/
+   public static Instant certificateTime()
+   {
+      return (NOW);
    }
 
    /*******************************************************************************
@@ -133,8 +178,6 @@ public final class TrackingTestSupport
    public static JSONObject signSns(JSONObject payload, Instant timestamp) throws Exception
    {
       payload.put("Timestamp", timestamp.toString());
-      String pem = resource("/sns-test/test-only-private-key.pem").replaceAll("-----[^-]+-----", "").replaceAll("\\s", "");
-      PrivateKey key = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(pem)));
       List<String> fields = "Notification".equals(payload.getString("Type")) ? List.of("Message", "MessageId", "Subject", "Timestamp", "TopicArn", "Type")
          : List.of("Message", "MessageId", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type");
       StringBuilder canonical = new StringBuilder();
@@ -146,7 +189,7 @@ public final class TrackingTestSupport
          }
       }
       Signature signer = Signature.getInstance("1".equals(payload.getString("SignatureVersion")) ? "SHA1withRSA" : "SHA256withRSA");
-      signer.initSign(key);
+      signer.initSign(SnsCertificate.KEY);
       signer.update(canonical.toString().getBytes(StandardCharsets.UTF_8));
       return (payload.put("Signature", Base64.getEncoder().encodeToString(signer.sign())));
    }
