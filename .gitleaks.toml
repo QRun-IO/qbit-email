@@ -1,0 +1,17 @@
+# KofTwentyTwo gitleaks configuration (K22-CI-20, K22-REPO-04).
+# Extends gitleaks default ruleset with narrowly scoped, verified allowlists only.
+
+title = "qbit-email gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Historical test-only SNS signing fixture key (absent from HEAD)"
+condition = "AND"
+commits = [
+  "6af5062aa75c0e4c1779b99e56f66bf9efd55811",
+]
+paths = [
+  '''^src/test/resources/sns\-test/test\-only\-private\-key\.pem$''',
+]
